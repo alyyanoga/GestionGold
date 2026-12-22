@@ -1,0 +1,28 @@
+
+{
+  "id": "/GestionGold/",
+  "name": "Gesco Gold",
+  "short_name": "Gesco Gold",
+  "description": "Gestion des opérations d'achat et de vente d'or",
+  "start_url": "/GestionGold/",
+  "scope": "/GestionGold/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#b8860b",
+
+  "icons": [
+    {
+      "src": "/GestionGold/assets/Icone/icon-512.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/GestionGold/assets/Icone/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
