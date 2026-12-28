@@ -351,35 +351,53 @@ $pdf->Cell(40, 6, $info['Rgmt'] ?? '', 0, 0);
 $pdf->Ln(8);
 
 // -----------------------------------------------------
-// CLIENT
-// -----------------------------------------------------
-
-$pdf->SetX(10);
-$pdf->Cell(45, 6, "Nom Client :", 0, 0);
-$pdf->Cell(160, 6, txt($info['NomClient'] ?? ''), 0, 2);
-
-$pdf->Ln(2);
-
-// -----------------------------------------------------
-// REPRESENTANT DU CLIENT
-// -----------------------------------------------------
-
-$pdf->SetX(10);
-$pdf->Cell(45, 6, "Nom Rep. Client :", 0, 0);
-$pdf->Cell(160, 6, txt($info['NomRepClient'] ?? ''), 0, 1);
-
-$pdf->Ln(2);
-
-// -----------------------------------------------------
 // AGENT
 // -----------------------------------------------------
 
 $pdf->SetX(10);
-$pdf->Cell(15, 6, txt("Agent :"), 0, 0);
-$pdf->SetX(55);
+$pdf->Cell(10, 6, txt("Agent :"), 0, 0);
+$pdf->SetX(35);
 $pdf->Cell(160, 6, txt($info['NomUser'] ?? ''), 0, 2);
 
 $pdf->Ln(4);
+
+$pdf->SetX(10);
+$pdf->Cell(
+    174,
+    9,
+    txt("ECART DE CARAT DUBAI"),
+    1,
+    1,
+    'C'
+);
+
+$pdf->Ln(4);
+$pdf->Cell(54, 6, txt("Au Bureau de vente de l'Or : "), 0, 0);
+$pdf->Cell(180, 6, txt($info['NomClient'] ?? ''), 0, 2);
+$pdf->Ln(2);
+
+$nomEntreprise = txt($entreprise['nom'] ?? '');
+$texte = txt(", vous informe que le resultat du test de l'or à DUBAI a donné l'écart ci-dessous: ");
+
+$x = 10;
+$y = $pdf->GetY();
+$largeur = 175;
+
+// Définir la marge droite pour respecter les 165 mm
+$pdf->SetRightMargin($pdf->GetPageWidth() - $x - $largeur);
+
+// Position de départ
+$pdf->SetXY($x, $y);
+
+// Afficher les deux textes à la suite
+$pdf->Write(6, $nomEntreprise);
+$pdf->Write(6, $texte);
+
+// Passer à la ligne suivante
+$pdf->Ln(8);
+
+// Restaurer la marge droite habituelle (10 mm)
+$pdf->SetRightMargin(10);
 
 // =====================================================
 // 12. TABLEAU DES OPERATIONS
