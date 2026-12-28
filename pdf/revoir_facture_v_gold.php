@@ -243,8 +243,8 @@ $pdf->Cell(25, 6, txt($heure), 0, 0);
 
 $pdf->SetX(10);
 
-$pdf->Cell(45, 6, txt("Facture-" . ($info['Mouvement'] ?? '') . " N°"), 0, 0);
-$pdf->Cell(50, 6, txt($info['Rgmt'] ?? ''), 0, 0);
+$pdf->Cell(40, 6, txt("Facture-" . ($info['Mouvement'] ?? '') . " N°"), 0, 0);
+$pdf->Cell(40, 6, txt($info['Rgmt'] ?? ''), 0, 0);
 
 $pdf->Ln(8);
 
@@ -397,6 +397,7 @@ if ($nbLignes > 0) {
     if ($totalPoidsEau != 0) {
 
         $moyenneDensite = $totalPoidsAir / $totalPoidsEau;
+        $moyenneDensite = round($moyenneDensite, 2);
 
         // Recherche du carat correspondant dans le barème
         $sqlBareme = "

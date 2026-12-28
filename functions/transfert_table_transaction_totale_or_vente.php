@@ -1,100 +1,177 @@
+
 <?php
 
 include("../functions/functions.php");
 
-$company_id = company_id_actuelle();
-if ($company_id <= 0) {
+header('Content-Type: application/json; charset=utf-8');
+
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+
+// --------------------------------------------------
+// 1. IDENTIFICATION
+// --------------------------------------------------
+
+$company_id = (int) company_id_actuelle();
+$user_id = (int) ($_SESSION['Id'] ?? 0);
+
+if ($company_id <= 0 || $user_id <= 0) {
+
     http_response_code(401);
-    echo json_encode(['success' => false, 'message' => 'Session entreprise invalide.']);
-    exit;
-}
 
-
-$sql = "SELECT * FROM temptransactionor WHERE company_id = $company_id";
-$result = mysqli_query($conn, $sql);
-
-if (!$result) {
     echo json_encode([
         'success' => false,
-        'message' => mysqli_error($conn)
+        'message' => 'Session entreprise ou utilisateur invalide.'
     ]);
+
     exit;
 }
 
-$insertCount = 0;
+try {
 
-while ($row = mysqli_fetch_assoc($result)) {
+    // --------------------------------------------------
+    // 2. TRANSACTION
+    // --------------------------------------------------
 
-    $base = $row['Base'];
-    $poids_air = $row['PoidsAir'];
-    $poids_eau = $row['PoidsEau'];
-    $densite = $row['Densite'];
-    $carat = $row['Carat'];
-    $prix_unitaire = $row['PrixUnitaire'];
-    $montant = $row['Montant'];
+    mysqli_begin_transaction($conn);
 
-    $rgmt = $row['Rgmt'];
-    $date = $row['Dates'];
-    $mouvement = $row['Mouvement'];
-    $compteClient = $row['compteClient'];
-    $nomClient = $row['NomClient'];
-    $nomRepClient = $row['NomRepClient'];
-    $nomUser = $row['NomUser'];
-    $idClient = $row['idClient'];
-    $telephone = $row['Telephone'];
-    $transactions = "VENTE OR";
+    // --------------------------------------------------
+    // 3. VERROUILLER LES OPERATIONS DE CET UTILISATEUR
+    // --------------------------------------------------
 
-    $sqlInsert = "INSERT INTO transaction_totale_or
-    (
-        company_id,
-        Base,
-        PoidsAir,
-        PoidsEau,
-        Densite,
-        Carat,
-        PrixUnitaire,
-        Montant,
-        Rgmt,
-        Dates,
-        Mouvement,
-        compteClient,
-        NomClient,
-        NomRepClient,
-        NomUser,
-        idClient,
-        Telephone,
-        Transactions
-    )
-    VALUES
-    (
-        '$company_id',
-        '$base',
-        '$poids_air',
-        '$poids_eau',
-        '$densite',
-        '$carat',
-        '$prix_unitaire',
-        '$montant',
-        '$rgmt',
-        '$date',
-        '$mouvement',
-        '$compteClient',
-        '$nomClient',
-        '$nomRepClient',
-        '$nomUser',
-        '$idClient',
-        '$telephone',
-        '$transactions'
-    )";
+    $sql = "
+        SELECT Id
+        FROM temptransactionor
+        WHERE company_id = ?
+        AND user_id = ?
+        FOR UPDATE
+    ";
 
-    if (mysqli_query($conn, $sqlInsert)) {
-        $insertCount++;
+    $stmt = mysqli_prepare($conn, $sql);
+
+    mysqli_stmt_bind_param(
+        $stmt,
+        "ii",
+        $company_id,
+        $user_id
+    );
+
+    mysqli_stmt_execute($stmt);
+
+    $result = mysqli_stmt_get_result($stmt);
+
+    if (mysqli_num_rows($result) === 0) {
+
+        throw new Exception(
+            "Aucune opération temporaire trouvée pour cet utilisateur."
+        );
     }
+
+    mysqli_stmt_close($stmt);
+
+    // --------------------------------------------------
+    // 4. TRANSFERER VERS TRANSACTION_TOTALE_OR
+    // --------------------------------------------------
+
+    $sqlInsert = "
+        INSERT INTO transaction_totale_or
+        (
+            company_id,
+            user_id,
+            Base,
+            PoidsAir,
+            PoidsEau,
+            Densite,
+            Carat,
+            PrixUnitaire,
+            Montant,
+            Rgmt,
+            Dates,
+            Heure,
+            Mouvement,
+            compteClient,
+            NomClient,
+            NomRepClient,
+            NomUser,
+            idClient,
+            Telephone,
+            Transactions
+        )
+        SELECT
+            company_id,
+            user_id,
+            Base,
+            PoidsAir,
+            PoidsEau,
+            Densite,
+            Carat,
+            PrixUnitaire,
+            Montant,
+            Rgmt,
+            Dates,
+            COALESCE(Heure, CURTIME()),
+            Mouvement,
+            compteClient,
+            NomClient,
+            NomRepClient,
+            NomUser,
+            idClient,
+            Telephone,
+            'DEPOT OR'
+        FROM temptransactionor
+        WHERE company_id = ?
+        AND user_id = ?
+    ";
+
+    $stmtInsert = mysqli_prepare($conn, $sqlInsert);
+
+    mysqli_stmt_bind_param(
+        $stmtInsert,
+        "ii",
+        $company_id,
+        $user_id
+    );
+
+    mysqli_stmt_execute($stmtInsert);
+
+    $insertCount = mysqli_stmt_affected_rows($stmtInsert);
+
+    mysqli_stmt_close($stmtInsert);
+
+    if ($insertCount <= 0) {
+
+        throw new Exception(
+            "Aucune opération transférée."
+        );
+    }
+
+    // --------------------------------------------------
+    // 5. VALIDATION
+    // NE PAS SUPPRIMER LES DONNEES TEMPORAIRES ICI
+    // --------------------------------------------------
+
+    mysqli_commit($conn);
+
+    echo json_encode([
+        'success' => true,
+        'message' => "$insertCount opérations transférées",
+        'insertCount' => $insertCount
+    ]);
+
+    exit;
+
+} catch (Throwable $e) {
+
+    mysqli_rollback($conn);
+
+    error_log(
+        "Transfert transaction totale or : " .
+        $e->getMessage()
+    );
+
+    echo json_encode([
+        'success' => false,
+        'message' => $e->getMessage()
+    ]);
+
+    exit;
 }
-
-echo json_encode([
-    'success' => true,
-    'message' => "$insertCount opérations transférées"
-]);
-
-exit;

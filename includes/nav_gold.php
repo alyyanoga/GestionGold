@@ -37,6 +37,27 @@
 
                </a>
            </li>
+
+           <li>
+               <a href="../pages/_engagement_achat.php" class="<?php if($page == '_engagement_achat') echo 'active'; ?>">
+
+                   <i class="bi bi-bar-chart-line-fill"></i>
+
+                   ENGAGEMENT ACHAT
+
+               </a>
+           </li>
+
+           
+           <li>
+               <a href="../pages/_engagement_vente.php" class="<?php if($page == '_engagement_vente') echo 'active'; ?>">
+
+                   <i class="bi bi-bar-chart-line-fill"></i>
+
+                   ENGAGEMENT VENTE
+
+               </a>
+           </li>
         </ul>
 
     </nav>

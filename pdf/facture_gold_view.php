@@ -17,13 +17,14 @@ $date  = date('d-m-Y');
 $heure = date('H:i:s');
 
 // =====================================================
-// 2. IDENTIFICATION DE L'ENTREPRISE
+// 2. IDENTIFICATION DE L'ENTREPRISE ET UTILISATEUR
 // =====================================================
 
 $company_id = (int) company_id_actuelle();
+$user_id = (int) ($_SESSION['Id'] ?? 0);
 
-if ($company_id <= 0) {
-    die("Erreur : entreprise non identifiée.");
+if ($company_id <= 0 || $user_id <= 0) {
+    die("Erreur : entreprise ou utilisateur non identifié.");
 }
 
 // =====================================================
@@ -31,14 +32,9 @@ if ($company_id <= 0) {
 // =====================================================
 
 $rgmt = trim($_GET['rgmt'] ?? '');
-$User = trim($_GET['txtUser'] ?? '');
 
 if ($rgmt === '') {
     die("Numéro de règlement introuvable.");
-}
-
-if ($User === '') {
-    die("Utilisateur non identifié.");
 }
 
 // =====================================================
@@ -75,7 +71,7 @@ if (!$entreprise) {
 $sql = "SELECT *
         FROM temptransactionor
         WHERE Rgmt = ?
-        AND NomUser = ?
+        AND user_id = ?
         AND company_id = ?
         ORDER BY Id ASC";
 
@@ -87,9 +83,9 @@ if (!$stmt) {
 
 mysqli_stmt_bind_param(
     $stmt,
-    "ssi",
+    "sii",
     $rgmt,
-    $User,
+    $user_id,
     $company_id
 );
 
@@ -103,7 +99,7 @@ if (!$result) {
 
 if (mysqli_num_rows($result) == 0) {
     mysqli_stmt_close($stmt);
-    die("Aucune facture trouvée pour cette entreprise.");
+    die("Aucune opération trouvée pour cet utilisateur et cette entreprise.");
 }
 
 // Première ligne pour les informations générales
@@ -206,13 +202,10 @@ if ($logo2) {
     $pdf->Image($logo2, 180, 5, 20, 20);
 }
 
-// Zone centrale entre les deux logos
 $xEntete = 32;
 $largeurEntete = 146;
 
-// -----------------------------------------------------
 // NOM DE L'ENTREPRISE
-// -----------------------------------------------------
 
 if ($nomEntreprise !== '') {
 
@@ -220,7 +213,6 @@ if ($nomEntreprise !== '') {
 
     $pdf->SetFont('Arial', 'B', $tailleNom);
 
-    // Réduction automatique si le nom est trop long
     while (
         $pdf->GetStringWidth(txt($nomEntreprise)) > $largeurEntete - 2
         && $tailleNom > 12
@@ -241,12 +233,9 @@ if ($nomEntreprise !== '') {
     );
 }
 
-// Position verticale de l'en-tête
 $yEntete = 18;
 
-// -----------------------------------------------------
 // ACTIVITE
-// -----------------------------------------------------
 
 if ($activite !== '') {
 
@@ -264,9 +253,7 @@ if ($activite !== '') {
     $yEntete = $pdf->GetY() + 1;
 }
 
-// -----------------------------------------------------
 // ADRESSE
-// -----------------------------------------------------
 
 if ($adresse !== '') {
 
@@ -284,9 +271,7 @@ if ($adresse !== '') {
     $yEntete = $pdf->GetY() + 1;
 }
 
-// -----------------------------------------------------
-// TELEPHONES 1, 2 ET 3
-// -----------------------------------------------------
+// TELEPHONES
 
 $telephones = [];
 
@@ -318,9 +303,7 @@ if (!empty($telephones)) {
     $yEntete = $pdf->GetY() + 1;
 }
 
-// -----------------------------------------------------
 // EMAIL
-// -----------------------------------------------------
 
 if ($email !== '') {
 
@@ -338,7 +321,7 @@ if ($email !== '') {
     $yEntete = $pdf->GetY() + 1;
 }
 
-// Ligne de séparation sous l'en-tête
+// Ligne de séparation
 $yFinEntete = max($pdf->GetY(), 30);
 
 $pdf->Line(10, $yFinEntete + 1, 200, $yFinEntete + 1);
@@ -351,7 +334,6 @@ $pdf->SetY($yFinEntete + 4);
 
 $pdf->SetFont('Arial', 'B', 10);
 
-// Date et heure
 $pdf->SetX(110);
 
 $pdf->Cell(12, 6, "Date :", 0, 0);
@@ -364,7 +346,7 @@ $pdf->Cell(25, 6, $heure, 0, 1);
 $pdf->SetX(10);
 
 $pdf->Cell(
-    45,
+    40,
     6,
     txt("Facture-" . $type_operation . " N°"),
     0,
@@ -383,7 +365,7 @@ $pdf->Cell(150, 6, txt($nom_client), 0, 1);
 
 $pdf->Ln(2);
 
-// Représentant du client
+// Représentant
 $pdf->SetX(10);
 
 $pdf->Cell(40, 6, "Nom Rep. Client :", 0, 0);
@@ -394,7 +376,7 @@ $pdf->Ln(2);
 // Agent
 $pdf->SetX(10);
 
-$pdf->Cell(15, 6, txt("Agent :"), 0, 0);
+$pdf->Cell(40, 6, txt("Agent :"), 0, 0);
 $pdf->Cell(150, 6, txt($nom_agent), 0, 1);
 
 $pdf->Ln(4);
@@ -468,7 +450,7 @@ while ($row = mysqli_fetch_assoc($result)) {
     $pdf->Cell(
         20,
         7,
-        formatSansArrondi($row['Densite'] ?? 0, 4),
+        formatSansArrondi($row['Densite'] ?? 0, 2),
         1,
         0,
         'R'
@@ -477,7 +459,7 @@ while ($row = mysqli_fetch_assoc($result)) {
     $pdf->Cell(
         20,
         7,
-        formatSansArrondi($row['Carat'] ?? 0, 2),
+        number_format((float) ($row['Carat'] ?? 0), 2, '.', ' '),
         1,
         0,
         'R'
@@ -513,7 +495,7 @@ while ($row = mysqli_fetch_assoc($result)) {
 }
 
 // =====================================================
-// 15. CALCUL DES TOTAUX
+// 15. CALCUL DES TOTAUX ET DU CARAT MOYEN
 // =====================================================
 
 $pdf->Ln(2);
@@ -523,30 +505,41 @@ $pdf->SetFont('Arial', 'B', 10);
 $SommePoidsAir = 0;
 $SommePoidsEau = 0;
 $sommeMontant = 0;
+
 $moyenneDensite = 0;
+$moyenneDensiteAffichage = 0;
 $moyenneCarat = 0;
 
 if ($nbLignes > 0) {
 
-    $SommePoidsAir = $totalPoidsAir;
-    $SommePoidsEau = $totalPoidsEau;
-
-    // Densité moyenne calculée à partir des poids totaux
-    if ($totalPoidsEau != 0) {
-        $moyenneDensite = $totalPoidsAir / $totalPoidsEau;
-    }
+    // Totaux des poids
+    $SommePoidsAir = round($totalPoidsAir, 2);
+    $SommePoidsEau = round($totalPoidsEau, 2);
 
     $sommeMontant = $totalMontant;
 
-    // Recherche du carat correspondant dans le barème
-    $sqlBareme = "SELECT Carat
-                  FROM bareme
-                  WHERE ? BETWEEN Densite_min AND Densite_max
-                  LIMIT 1";
+    // Calcul de la densité avec les poids affichés
+    if ($SommePoidsEau > 0) {
 
-    $stmtBareme = mysqli_prepare($conn, $sqlBareme);
+        $moyenneDensite = floor(
+            ($SommePoidsAir / $SommePoidsEau) * 100
+        ) / 100;
 
-    if ($stmtBareme) {
+        $moyenneDensiteAffichage = $moyenneDensite;
+
+        // Recherche du carat dans le barème
+        $sqlBareme = "
+            SELECT Carat
+            FROM bareme
+            WHERE ? BETWEEN Densite_min AND Densite_max
+            LIMIT 1
+        ";
+
+        $stmtBareme = mysqli_prepare($conn, $sqlBareme);
+
+        if (!$stmtBareme) {
+            die("Erreur préparation barème : " . mysqli_error($conn));
+        }
 
         mysqli_stmt_bind_param(
             $stmtBareme,
@@ -559,10 +552,30 @@ if ($nbLignes > 0) {
         $resultBareme = mysqli_stmt_get_result($stmtBareme);
 
         if ($rowBareme = mysqli_fetch_assoc($resultBareme)) {
+
             $moyenneCarat = (float) $rowBareme['Carat'];
+
+        } else {
+
+            error_log(
+                "Carat introuvable : entreprise=" .
+                $company_id .
+                ", utilisateur=" . $user_id .
+                ", Rgmt=" . $rgmt .
+                ", densite=" . $moyenneDensite
+            );
         }
 
         mysqli_stmt_close($stmtBareme);
+
+    } else {
+
+        error_log(
+            "Poids eau nul : entreprise=" .
+            $company_id .
+            ", utilisateur=" . $user_id .
+            ", Rgmt=" . $rgmt
+        );
     }
 }
 
@@ -591,19 +604,21 @@ $pdf->Cell(
     'R'
 );
 
+// Densité moyenne
 $pdf->Cell(
     20,
     8,
-    formatSansArrondi($moyenneDensite, 4),
+    number_format($moyenneDensiteAffichage, 2, '.', ' '),
     1,
     0,
     'R'
 );
 
+// Carat moyen
 $pdf->Cell(
     20,
     8,
-    formatSansArrondi($moyenneCarat, 2),
+    number_format($moyenneCarat, 2, '.', ' '),
     1,
     0,
     'R'
@@ -676,7 +691,7 @@ mysqli_stmt_close($stmt);
 
 $pdfContent = $pdf->Output('S');
 
-// Nettoyage du tampon avant l'envoi du PDF
+// Nettoyage du tampon
 while (ob_get_level() > 0) {
     ob_end_clean();
 }

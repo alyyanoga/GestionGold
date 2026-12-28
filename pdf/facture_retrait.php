@@ -14,7 +14,15 @@ $company_id = (int)($_SESSION['company_id'] ?? 0);
 if ($company_id <= 0) {
     die("Entreprise non identifiée.");
 }
-
+// Fonction de conversion pour FPDF
+function convertirPDF($texte)
+{
+    return iconv(
+        'UTF-8',
+        'Windows-1252//TRANSLIT',
+        (string)$texte
+    );
+}
 // ======================================================
 // 2. VERIFICATION DE L'IDENTIFIANT DU RECU
 // ======================================================

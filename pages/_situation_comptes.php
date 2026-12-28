@@ -46,4 +46,35 @@ require_once __DIR__ . '/../includes/session_check.php';
         
         </form>
     </body>
+
+    <script>
+console.log("TEST : JavaScript de situation_comptes chargé");
+
+document.addEventListener("DOMContentLoaded", function () {
+    console.log("TEST : DOM chargé");
+
+    if (typeof chargerTableCompte === "function") {
+        console.log("TEST : fonction disponible");
+        chargerTableCompte();
+    } else {
+        console.log("ERREUR : chargerTableCompte() introuvable");
+    }
+});
+</script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const filtre = document.getElementById("type_solde_compte");
+
+    // Chargement initial
+    chargerTableCompte();
+
+    // Filtrage au changement
+    filtre.addEventListener("change", function () {
+        chargerTableCompte();
+    });
+
+});
+</script>
     </html>

@@ -16,10 +16,7 @@ require_once __DIR__ . '/../includes/session_check.php';
     $user = ($_SESSION['Prenom'] ?? '') . " " . ($_SESSION['Nom'] ?? '');
     $company_id = company_id_actuelle();
 
-    mysqli_query($conn, "
-        DELETE FROM temptransactionor
-        WHERE company_id = $company_id AND NomUser = '$user'
-    ");
+    
       /*---INITIALISATION----*/
     $Regiment= dernier_numero_regiment($conn);
     date_default_timezone_set('Africa/Bamako');
@@ -62,185 +59,522 @@ require_once __DIR__ . '/../includes/session_check.php';
     $caisse_data = mysqli_fetch_assoc($resCaisse);
     }
 
-     /* FAIRE LE DEPOT OR DANS LE COMPTE CLIENT */
-    if (isset($_POST['btn_finale_achat'])) {
+    /* FAIRE LE DEPOT OR DANS LE COMPTE CLIENT */
+
+
+if (isset($_POST['btn_finale_achat'])) {
+
+    // =====================================================
+    // 1. RECUPERATION DES DONNEES
+    // =====================================================
+
+    $company_id = (int) company_id_actuelle();
 
     $Date = $_POST['txt_Date'] ?? '';
     $Compte = $_POST['txt_numero'] ?? '';
     $Client = $_POST['txt_Client'] ?? '';
     $R_client = $_POST['txt_Val_Rep_client'] ?? '';
 
-    $Prix = cleanNumber($_POST['txt_Base'] ?? 0);
-    $Quantite = cleanNumber($_POST['txt_Quantite'] ?? 0);
-    $Montant_depot = cleanNumber($_POST['txt_Montant'] ?? 0);
+    $Base = cleanNumber($_POST['txt_Base'] ?? 0);
+    $Prix = cleanNumber($_POST['txt_Prix'] ?? $_POST['txt_Base'] ?? 0);
 
+    $Quantite = cleanNumber($_POST['txt_Quantite'] ?? 0);
+    $PoidsEau = cleanNumber($_POST['txt_PoidsEau'] ?? 0);
+
+    $Carat = cleanNumber($_POST['txt_Carat'] ?? 0);
+    $Densite = cleanNumber($_POST['txt_Densite'] ?? 0);
+
+    $Montant = cleanNumber($_POST['txt_Montant'] ?? 0);
+    $Montant_depot = $Montant;
+
+    $Mouvement = $_POST['txt_Mouvement'] ?? 'DEPOT OR';
+
+    // Ces valeurs POST ne seront plus utilisées
+    // pour calculer les nouveaux soldes.
     $Ancien_solde = cleanNumber($_POST['txt_solde_client'] ?? 0);
     $Ancien_solde_caisse = cleanNumber($_POST['txt_solde_caisse'] ?? 0);
 
     $Regiment = $_POST['txt_Rgmt'] ?? '';
-    $Id_client = $_POST['txt_id_client'] ?? '';
-    $Nom_R_client =  $R_client;
+    $Id_client = (int) ($_POST['txt_id_client'] ?? 0);
+
+    $Nom_R_client = $R_client;
 
     $Nature = "DEPOT OR";
     $Transactions = $Nature;
-    $Utilisateur = ($_SESSION['Prenom'] ?? '') . " " . ($_SESSION['Nom'] ?? '');
 
+    $Utilisateur = ($_SESSION['Prenom'] ?? '') . " " .
+                   ($_SESSION['Nom'] ?? '');
 
-    if ($Client == "CLIENT DIRECT") {
+    $Type_operation = $_POST['txt_type_operation'] ?? '';
 
-        $Montant_retrait = $Montant_depot;
+    // =====================================================
+    // 2. INITIALISATION
+    // =====================================================
 
-        // DEPOT
-        $soldeClient = $Ancien_solde + $Montant_depot;
+    $save02 = true;
+    $save1 = false;
+    $save2 = false;
+    $save3 = true;
+    $save_stock = false;
+    $save_caisse = true;
+    $save5 = true;
 
-        $save1 = faire_depot_or(
-            $Date,
-            $Compte,
-            $Client,
-            "DEPOT OR / ".$R_client,
-            $Prix,
-            $Quantite,
-            $Montant_depot,
-            0,
-            $soldeClient,
-            $Transactions,
-            $Regiment,
-            $Id_client,
-            $Utilisateur,
-            $Nature,
-            $Nom_R_client
-        );
-        //DEPOT ACHAT STOCK OR
-        $save4 = faire_stock_depot_or(
-            $Date,
-            $Compte,
-            $Client,
-            "DEPOT OR / ".$R_client,
-            $Prix,
-            $Quantite,
-            $Montant_depot,
-            0,
-            $soldeClient,
-            $Transactions,
-            $Regiment,
-            $Id_client,
-            $Utilisateur,
-            $Nature,
-            $Nom_R_client
-        );
+    $save = false;
 
-        // RETRAIT
-        $soldeClient -= $Montant_retrait;
+    $transactionActive = false;
 
-        $save2 = modifier_solde_client($Id_client, $soldeClient);
+    try {
 
-        $save3 = faire_retrait(
-            $Date,
-            $Compte,
-            $Client,
-            "RETRAIT ARGENT / ".$R_client,
-            0,
-            0,
-            0,
-            $Montant_retrait,
-            $soldeClient,
-            "RETRAIT ARGENT",
-            $Regiment,
-            $Id_client,
-            $Utilisateur,
-            "RETRAIT ARGENT CLIENT DIRECT",
-            $Nom_R_client
-        );
-
-        // CAISSE
-        $soldeCaisse = $Ancien_solde_caisse - $Montant_retrait;
-
-        $save4 = modifier_solde_caisse($soldeCaisse);
-
-        $save5 = ajout_caisse(
-            $Date,
-            $Client ."/ ".$Nom_R_client,
-            0,
-            $Montant_retrait,
-            $soldeCaisse,
-            "ACHAT OR ",
-            $Utilisateur
-        );
-
-        $save = ($save1 && $save2 && $save3 && $save4 && $save5);
-
-        if($save3){
-             echo "
-            <script>
-            window.open('../pdf/facture_retrait_client_direct.php?Id={$Regiment}&Nature=" . urlencode("RETRAIT ARGENT CLIENT DIRECT") . "', '_blank');
-            </script>
-            ";
+        if ($company_id <= 0) {
+            throw new Exception("Entreprise non identifiée.");
         }
 
-    } else {
+        if ($Id_client <= 0) {
+            throw new Exception("Identifiant du client invalide.");
+        }
 
-        $Montant_retrait = 0;
+        // =================================================
+        // 3. DEMARRAGE DE LA TRANSACTION
+        // =================================================
 
+        if (!mysqli_begin_transaction($conn)) {
+            throw new Exception("Impossible de démarrer la transaction.");
+        }
+
+        $transactionActive = true;
+
+        // =================================================
+        // 4. VERROUILLAGE ET LECTURE DU SOLDE CLIENT
+        // =================================================
+
+        $sqlClient = "
+            SELECT Solde
+            FROM clients
+            WHERE Id = ?
+            AND company_id = ?
+            FOR UPDATE
+        ";
+
+        $stmtClient = mysqli_prepare($conn, $sqlClient);
+
+        if (!$stmtClient) {
+            throw new Exception(
+                "Erreur préparation verrou client : " . mysqli_error($conn)
+            );
+        }
+
+        mysqli_stmt_bind_param(
+            $stmtClient,
+            "ii",
+            $Id_client,
+            $company_id
+        );
+
+        if (!mysqli_stmt_execute($stmtClient)) {
+            $erreur = mysqli_stmt_error($stmtClient);
+            mysqli_stmt_close($stmtClient);
+
+            throw new Exception("Erreur lecture client : " . $erreur);
+        }
+
+        $resultClient = mysqli_stmt_get_result($stmtClient);
+        $rowClient = mysqli_fetch_assoc($resultClient);
+
+        mysqli_stmt_close($stmtClient);
+
+        if (!$rowClient) {
+            throw new Exception(
+                "Client introuvable dans cette entreprise."
+            );
+        }
+
+        // Véritable ancien solde enregistré dans MySQL
+        $Ancien_solde = (float) $rowClient['Solde'];
+
+        // Calcul effectué à partir du solde verrouillé
         $nouveau_solde = $Ancien_solde + $Montant_depot;
 
-        $save1 = modifier_solde_client($Id_client, $nouveau_solde);
+        // =================================================
+        // 5. ENREGISTREMENT DE L'ENGAGEMENT
+        // =================================================
 
-        $save2 = faire_depot_or(
-            $Date,
-            $Compte,
-            $Client,
-            "DEPOT OR",
-            $Prix,
-            $Quantite,
-            $Montant_depot,
-            0,
-            $nouveau_solde,
-            $Transactions,
-            $Regiment,
-            $Id_client,
-            $Utilisateur,
-            $Nature,
-            $Nom_R_client
-        );
-        $save5 = faire_stock_depot_or(
-            $Date,
-            $Compte,
-            $Client,
-            "DEPOT OR",
-            $Prix,
-            $Quantite,
-            $Montant_depot,
-            0,
-            $nouveau_solde,
-            $Transactions,
-            $Regiment,
-            $Id_client,
-            $Utilisateur,
-            $Nature,
-            $Nom_R_client
-        );
+        if ($Mouvement == "Engagement") {
 
-        $save = ($save1 && $save2);
-    }
+            $save02 = faire_depot_or_engagement(
+                $Date,
+                $Compte,
+                $Client,
+                $R_client,
+                $Base,
+                $Quantite,
+                $PoidsEau,
+                $Densite,
+                $Carat,
+                $Prix,
+                $Montant,
+                $Mouvement,
+                $Regiment,
+                $Id_client,
+                $Utilisateur
+            );
 
-    if ($save) {
-
-        $id_op = intval($_POST['txt_id_op'] ?? 0);
-
-        if ($id_op > 0) {
-
-            $sqlDel = "DELETE FROM brouillon_achat_or WHERE Id = '$id_op' AND company_id = $company_id";
-            $resultDel = mysqli_query($conn, $sqlDel);
-
-            if (!$resultDel) {
-                die("Erreur DELETE : " . mysqli_error($conn));
+            if (!$save02) {
+                throw new Exception(
+                    "Impossible d'enregistrer l'engagement."
+                );
             }
         }
 
-        echo "<script>window.location='_a_gold.php';</script>";
+        // =================================================
+        // 6. CAS DU CLIENT DIRECT
+        // =================================================
+
+        if ($Client == "CLIENT DIRECT") {
+
+            $Montant_retrait = $Montant_depot;
+
+            // ---------------------------------------------
+            // DEPOT DANS LE COMPTE CLIENT
+            // ---------------------------------------------
+
+            $soldeClient = $nouveau_solde;
+
+            $save1 = faire_depot_or(
+                $Date,
+                $Compte,
+                $Client,
+                "DEPOT OR / " . $R_client,
+                $Prix,
+                $Quantite,
+                $Montant_depot,
+                0,
+                $soldeClient,
+                $Transactions,
+                $Regiment,
+                $Id_client,
+                $Utilisateur,
+                $Nature,
+                $Nom_R_client
+            );
+
+            if (!$save1) {
+                throw new Exception("Erreur enregistrement dépôt OR.");
+            }
+
+            // ---------------------------------------------
+            // DEPOT DANS LE STOCK OR
+            // ---------------------------------------------
+
+            $save_stock = faire_stock_depot_or(
+                $Date,
+                $Compte,
+                $Client,
+                "DEPOT OR / " . $R_client,
+                $Prix,
+                $Quantite,
+                $Montant_depot,
+                0,
+                $soldeClient,
+                $Transactions,
+                $Regiment,
+                $Id_client,
+                $Utilisateur,
+                $Nature,
+                $Nom_R_client
+            );
+
+            if (!$save_stock) {
+                throw new Exception("Erreur enregistrement stock OR.");
+            }
+
+            // ---------------------------------------------
+            // RETRAIT ARGENT
+            // ---------------------------------------------
+
+            $soldeClient -= $Montant_retrait;
+
+            $save2 = modifier_solde_client(
+                $Id_client,
+                $soldeClient
+            );
+
+            if (!$save2) {
+                throw new Exception("Erreur mise à jour solde client.");
+            }
+
+            $save3 = faire_retrait(
+                $Date,
+                $Compte,
+                $Client,
+                "RETRAIT ARGENT / " . $R_client,
+                0,
+                0,
+                0,
+                $Montant_retrait,
+                $soldeClient,
+                "RETRAIT ARGENT",
+                $Regiment,
+                $Id_client,
+                $Utilisateur,
+                "RETRAIT ARGENT CLIENT DIRECT",
+                $Nom_R_client
+            );
+
+            if (!$save3) {
+                throw new Exception("Erreur enregistrement retrait.");
+            }
+
+            // ---------------------------------------------
+            // VERROUILLAGE ET LECTURE DE LA CAISSE
+            // ---------------------------------------------
+
+            $sqlCaisse = "
+                SELECT Id, Solde
+                FROM caisse
+                WHERE company_id = ?
+                ORDER BY Id ASC
+                FOR UPDATE
+            ";
+
+            $stmtCaisse = mysqli_prepare($conn, $sqlCaisse);
+
+            if (!$stmtCaisse) {
+                throw new Exception(
+                    "Erreur préparation verrou caisse : " . mysqli_error($conn)
+                );
+            }
+
+            mysqli_stmt_bind_param(
+                $stmtCaisse,
+                "i",
+                $company_id
+            );
+
+            if (!mysqli_stmt_execute($stmtCaisse)) {
+                $erreur = mysqli_stmt_error($stmtCaisse);
+                mysqli_stmt_close($stmtCaisse);
+
+                throw new Exception("Erreur lecture caisse : " . $erreur);
+            }
+
+            $resultCaisse = mysqli_stmt_get_result($stmtCaisse);
+
+            $rowCaisse = mysqli_fetch_assoc($resultCaisse);
+            $deuxiemeCaisse = mysqli_fetch_assoc($resultCaisse);
+
+            mysqli_stmt_close($stmtCaisse);
+
+            if (!$rowCaisse) {
+                throw new Exception("Aucune caisse trouvée pour cette entreprise.");
+            }
+
+            if ($deuxiemeCaisse) {
+                throw new Exception(
+                    "Plusieurs lignes de caisse existent pour cette entreprise. Vérification nécessaire."
+                );
+            }
+
+            // Véritable solde caisse lu dans MySQL
+            $Ancien_solde_caisse = (float) $rowCaisse['Solde'];
+
+            // Nouveau solde caisse
+            $soldeCaisse = $Ancien_solde_caisse - $Montant_retrait;
+
+            // ---------------------------------------------
+            // MISE A JOUR DU SOLDE CAISSE
+            // ---------------------------------------------
+
+            $save_caisse = modifier_solde_caisse($soldeCaisse);
+
+            if (!$save_caisse) {
+                throw new Exception("Erreur mise à jour solde caisse.");
+            }
+
+            // ---------------------------------------------
+            // HISTORIQUE CAISSE
+            // ---------------------------------------------
+
+            $save5 = ajout_caisse(
+                $Date,
+                $Client . "/ " . $Nom_R_client,
+                0,
+                $Montant_retrait,
+                $soldeCaisse,
+                "ACHAT OR",
+                $Utilisateur
+            );
+
+            if (!$save5) {
+                throw new Exception("Erreur enregistrement historique caisse.");
+            }
+
+            $save = true;
+
+        } else {
+
+            // =================================================
+            // 7. CAS DES AUTRES CLIENTS
+            // =================================================
+
+            $Montant_retrait = 0;
+
+            // Mise à jour du solde client
+            $save1 = modifier_solde_client(
+                $Id_client,
+                $nouveau_solde
+            );
+
+            if (!$save1) {
+                throw new Exception("Erreur mise à jour solde client.");
+            }
+
+            // Dépôt OR
+            $save2 = faire_depot_or(
+                $Date,
+                $Compte,
+                $Client,
+                "DEPOT OR",
+                $Prix,
+                $Quantite,
+                $Montant_depot,
+                0,
+                $nouveau_solde,
+                $Transactions,
+                $Regiment,
+                $Id_client,
+                $Utilisateur,
+                $Nature,
+                $Nom_R_client
+            );
+
+            if (!$save2) {
+                throw new Exception("Erreur enregistrement dépôt OR.");
+            }
+
+            // Stock OR
+            $save_stock = faire_stock_depot_or(
+                $Date,
+                $Compte,
+                $Client,
+                "DEPOT OR",
+                $Prix,
+                $Quantite,
+                $Montant_depot,
+                0,
+                $nouveau_solde,
+                $Transactions,
+                $Regiment,
+                $Id_client,
+                $Utilisateur,
+                $Nature,
+                $Nom_R_client
+            );
+
+            if (!$save_stock) {
+                throw new Exception("Erreur enregistrement stock OR.");
+            }
+
+            $save = true;
+        }
+
+        // =================================================
+        // 8. SUPPRESSION DU BROUILLON
+        // =================================================
+
+        $id_op = (int) ($_POST['txt_id_op'] ?? 0);
+
+        if ($id_op > 0) {
+
+            $sqlDel = "
+                DELETE FROM brouillon_achat_or
+                WHERE Id = ?
+                AND company_id = ?
+            ";
+
+            $stmtDel = mysqli_prepare($conn, $sqlDel);
+
+            if (!$stmtDel) {
+                throw new Exception(
+                    "Erreur préparation DELETE : " . mysqli_error($conn)
+                );
+            }
+
+            mysqli_stmt_bind_param(
+                $stmtDel,
+                "ii",
+                $id_op,
+                $company_id
+            );
+
+            if (!mysqli_stmt_execute($stmtDel)) {
+                $erreur = mysqli_stmt_error($stmtDel);
+                mysqli_stmt_close($stmtDel);
+
+                throw new Exception("Erreur DELETE : " . $erreur);
+            }
+
+            mysqli_stmt_close($stmtDel);
+        }
+
+        // =================================================
+        // 9. VALIDATION DEFINITIVE
+        // =================================================
+
+        if (!$save) {
+            throw new Exception(
+                "Une ou plusieurs opérations n'ont pas été enregistrées."
+            );
+        }
+
+        mysqli_commit($conn);
+        $transactionActive = false;
+
+        // =================================================
+        // 10. REDIRECTION
+        // =================================================
+
+        if ($Client == "CLIENT DIRECT") {
+
+            echo "
+            <script>
+                window.open(
+                    '../pdf/facture_retrait_client_direct.php?Id=" .
+                    urlencode($Regiment) .
+                    "&Nature=" .
+                    urlencode("RETRAIT ARGENT CLIENT DIRECT") .
+                    "',
+                    '_blank'
+                );
+
+                window.location = '_a_gold.php';
+            </script>
+            ";
+
+        } else {
+
+            echo "<script>window.location='_a_gold.php';</script>";
+        }
+
         exit;
+
+    } catch (Throwable $e) {
+
+        if ($transactionActive) {
+            mysqli_rollback($conn);
+        }
+
+        error_log(
+            "Erreur btn_finale_achat : " . $e->getMessage()
+        );
+
+        echo "<script>
+            alert(" . json_encode(
+                "Échec de l'enregistrement : " . $e->getMessage()
+            ) . ");
+        </script>";
     }
 }
+
 
     
     ?>
@@ -463,6 +797,9 @@ require_once __DIR__ . '/../includes/session_check.php';
                                 <th>Montant</th>
                                 <th>Mouvement</th>
                                 <th>Regiment</th>
+                                <th>PoidsEau</th>
+                                <th>Densite</th>
+                                <th>Carat</th>
                                 <th>Agent</th>
                             </tr>
                         </thead>
@@ -482,6 +819,9 @@ require_once __DIR__ . '/../includes/session_check.php';
                                 '<?= $row['Montants'] ?? '' ?>',
                                 '<?= $row['Mouvements'] ?? '' ?>',
                                 '<?= $row['Rgmt'] ?? '' ?>',
+                                 '<?= $row['PoidsEau'] ?? '' ?>',
+                                  '<?= $row['Densite'] ?? '' ?>',
+                                   '<?= $row['Carat'] ?? '' ?>',
                                 '<?= $row['Agents'] ?? '' ?>',
                                 '<?= $row['idClient'] ?? '' ?>'
                             )">
@@ -495,6 +835,9 @@ require_once __DIR__ . '/../includes/session_check.php';
                                 <td><?= number_format($row['Montants'] ?? 0, 0, ',', ' ') ?></td>
                                 <td><?= $row['Mouvements'] ?? '' ?></td>
                                 <td><?= $row['Rgmt'] ?? '' ?></td>
+                                <td><?= $row['PoidsEau'] ?? '' ?></td>
+                                 <td><?= $row['Densite'] ?? '' ?></td>
+                                <td><?= $row['Carat'] ?? '' ?></td>
                                 <td><?= $row['Agents'] ?? '' ?></td>
 
                             </tr>
@@ -555,6 +898,9 @@ require_once __DIR__ . '/../includes/session_check.php';
                             <div class="input-content-validation-seven">
                                 <label for="">Quantité :</label>
                                 <input type="text" class="Quantite" name="txt_Quantite" id="txt_Quantite" readonly>
+                                <input type="text" class="PoidsEau" name="txt_PoidsEau" id="txt_PoidsEau" readonly>
+                                 <input type="text" class="Carat" name="txt_Carat" id="txt_Carat" readonly>
+                                  <input type="text" class="Densite" name="txt_Densite" id="txt_Densite" readonly>
                             </div>
                              <div class="input-content-validation-eight">
                                 <label for="">Montant :</label>
@@ -581,3 +927,16 @@ require_once __DIR__ . '/../includes/session_check.php';
     </div>
     
 </body>
+
+<script>
+window.addEventListener("pagehide", function () {
+
+    const donnees = new FormData();
+
+    navigator.sendBeacon(
+        "../functions/vider_temptransactionor.php",
+        donnees
+    );
+
+});
+</script>

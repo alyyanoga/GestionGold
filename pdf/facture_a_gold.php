@@ -91,6 +91,7 @@ if (!$result) {
 }
 
 if (mysqli_num_rows($result) == 0) {
+    mysqli_stmt_close($stmt);
     die("Aucune facture trouvée pour cette entreprise.");
 }
 
@@ -110,9 +111,10 @@ function txt($texte)
         'UTF-8',
         'ISO-8859-1//TRANSLIT',
         (string)$texte
-    );
+    ) ?: '';
 }
 
+// Affichage sans arrondi
 function formatSansArrondi($valeur, $decimales = 2)
 {
     $facteur = pow(10, $decimales);
@@ -177,13 +179,12 @@ $email = trim($entreprise['email'] ?? '');
 // 10. AFFICHAGE DU NOUVEL EN-TETE
 // =====================================================
 
-// Position des logos
-// Logo 1 : gauche
+// Logo gauche
 if ($logo1) {
     $pdf->Image($logo1, 10, 5, 20, 20);
 }
 
-// Logo 2 : droite
+// Logo droit
 if ($logo2) {
     $pdf->Image($logo2, 180, 5, 20, 20);
 }
@@ -192,15 +193,12 @@ if ($logo2) {
 $xEntete = 32;
 $largeurEntete = 146;
 
-// -----------------------------------------------------
 // NOM DE L'ENTREPRISE
-// -----------------------------------------------------
 
 $tailleNom = 22;
 
 $pdf->SetFont('Arial', 'B', $tailleNom);
 
-// Réduire automatiquement la taille si le nom est long
 while (
     $pdf->GetStringWidth(txt($nomEntreprise)) > $largeurEntete - 2
     && $tailleNom > 12
@@ -221,9 +219,7 @@ $pdf->Cell(
     'C'
 );
 
-// -----------------------------------------------------
 // ACTIVITE
-// -----------------------------------------------------
 
 $yEntete = 18;
 
@@ -244,9 +240,7 @@ if ($activite !== '') {
     $yEntete = $pdf->GetY() + 1;
 }
 
-// -----------------------------------------------------
 // ADRESSE
-// -----------------------------------------------------
 
 if ($adresse !== '') {
 
@@ -265,9 +259,7 @@ if ($adresse !== '') {
     $yEntete = $pdf->GetY() + 1;
 }
 
-// -----------------------------------------------------
-// TELEPHONES 1, 2 ET 3
-// -----------------------------------------------------
+// TELEPHONES
 
 $telephones = [];
 
@@ -300,9 +292,7 @@ if (!empty($telephones)) {
     $yEntete = $pdf->GetY() + 1;
 }
 
-// -----------------------------------------------------
 // EMAIL
-// -----------------------------------------------------
 
 if ($email !== '') {
 
@@ -320,8 +310,6 @@ if ($email !== '') {
 
     $yEntete = $pdf->GetY() + 1;
 }
-
-
 
 // =====================================================
 // 11. INFORMATIONS DE LA FACTURE
@@ -346,37 +334,31 @@ $pdf->Cell(
     0
 );
 
-$pdf->Cell(30, 6, $info['Rgmt'] ?? '', 0, 0);
+$pdf->Cell(40, 6, $info['Rgmt'] ?? '', 0, 0);
 
 $pdf->Ln(8);
 
-// -----------------------------------------------------
 // CLIENT
-// -----------------------------------------------------
 
 $pdf->SetX(10);
-$pdf->Cell(40, 6, "Nom Client :", 0, 0);
+$pdf->Cell(45, 6, "Nom Client :", 0, 0);
 $pdf->Cell(160, 6, txt($info['NomClient'] ?? ''), 0, 2);
 
 $pdf->Ln(2);
 
-// -----------------------------------------------------
 // REPRESENTANT DU CLIENT
-// -----------------------------------------------------
 
 $pdf->SetX(10);
-$pdf->Cell(40, 6, "Nom Rep. Client :", 0, 0);
+$pdf->Cell(45, 6, "Nom Rep. Client :", 0, 0);
 $pdf->Cell(160, 6, txt($info['NomRepClient'] ?? ''), 0, 1);
 
 $pdf->Ln(2);
 
-// -----------------------------------------------------
 // AGENT
-// -----------------------------------------------------
 
 $pdf->SetX(10);
 $pdf->Cell(15, 6, txt("Agent :"), 0, 0);
-$pdf->SetX(50);
+$pdf->SetX(55);
 $pdf->Cell(160, 6, txt($info['NomUser'] ?? ''), 0, 2);
 
 $pdf->Ln(4);
@@ -446,19 +428,21 @@ while ($row = mysqli_fetch_assoc($result)) {
         'L'
     );
 
+    // Densité de chaque opération : deux décimales sans arrondi
     $pdf->Cell(
         20,
         7,
-        number_format((float)$row['Densite'], 2, '.', ' '),
+        formatSansArrondi($row['Densite'] ?? 0, 2),
         1,
         0,
         'L'
     );
 
+    // Carat de chaque opération : conserver les deux décimales
     $pdf->Cell(
         20,
         7,
-        number_format((float)$row['Carat'], 2, '.', ' '),
+        number_format((float)($row['Carat'] ?? 0), 2, '.', ' '),
         1,
         0,
         'L'
@@ -504,7 +488,9 @@ $pdf->SetFont('Arial', 'B', 11);
 $SommePoidsAir = 0;
 $SommePoidsEau = 0;
 $sommeMontant = 0;
+
 $moyenneDensite = 0;
+$moyenneDensiteAffichage = 0;
 $moyenneCarat = 0;
 
 if ($nbLignes > 0) {
@@ -512,14 +498,19 @@ if ($nbLignes > 0) {
     $SommePoidsAir = $totalPoidsAir;
     $SommePoidsEau = $totalPoidsEau;
 
+    // Calcul de la densité réelle sans arrondi ni troncature
     if ($totalPoidsEau != 0) {
+
         $moyenneDensite = $totalPoidsAir / $totalPoidsEau;
+
+    } else {
+
+        $moyenneDensite = 0;
     }
 
     $sommeMontant = $totalMontant;
 
-    // Recherche du carat correspondant à la densité
-
+    // Recherche du carat avec la densité réelle
     $sqlBareme = "SELECT Carat
                   FROM bareme
                   WHERE ? BETWEEN Densite_min AND Densite_max
@@ -540,11 +531,16 @@ if ($nbLignes > 0) {
         $resultBareme = mysqli_stmt_get_result($stmtBareme);
 
         if ($rowBareme = mysqli_fetch_assoc($resultBareme)) {
+
             $moyenneCarat = (float)$rowBareme['Carat'];
         }
 
         mysqli_stmt_close($stmtBareme);
     }
+
+    // Densité affichée avec deux décimales sans arrondi
+    $moyenneDensiteAffichage =
+        floor($moyenneDensite * 100) / 100;
 }
 
 // =====================================================
@@ -572,19 +568,21 @@ $pdf->Cell(
     'L'
 );
 
+// Densité moyenne sans arrondi
 $pdf->Cell(
     20,
     8,
-    formatSansArrondi($moyenneDensite, 2),
+    number_format($moyenneDensiteAffichage, 2, '.', ' '),
     1,
     0,
     'L'
 );
 
+// Carat moyen récupéré dans le barème
 $pdf->Cell(
     20,
     8,
-    formatSansArrondi($moyenneCarat, 2),
+    number_format($moyenneCarat, 2, '.', ' '),
     1,
     0,
     'L'
@@ -595,7 +593,7 @@ $pdf->Cell(25, 8, '-', 0, 0, 'C');
 $pdf->Cell(
     40,
     8,
-    formatSansArrondi($sommeMontant, 2),
+    formatSansArrondi($sommeMontant, 0),
     1,
     1,
     'L'
@@ -654,7 +652,7 @@ header('Content-Type: application/pdf');
 
 header(
     'Content-Disposition: inline; filename="facture_or_' .
-    $rgmt .
+    preg_replace('/[^a-zA-Z0-9_-]/', '_', $rgmt) .
     '.pdf"'
 );
 

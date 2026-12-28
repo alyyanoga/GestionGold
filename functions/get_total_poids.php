@@ -1,48 +1,92 @@
+
 <?php
 
-include("../functions/functions.php");
+require_once("../includes/session_check.php");
+require_once("../functions/functions.php");
 
+header('Content-Type: application/json; charset=utf-8');
 
-$company_id = company_id_actuelle();
-if ($company_id <= 0) {
+// --------------------------------------------------
+// 1. IDENTIFICATION ENTREPRISE ET UTILISATEUR
+// --------------------------------------------------
+
+$company_id = (int) company_id_actuelle();
+$user_id = isset($_SESSION['Id']) ? (int) $_SESSION['Id'] : 0;
+
+if ($company_id <= 0 || $user_id <= 0) {
     http_response_code(401);
-    echo json_encode(['success' => false, 'message' => 'Session entreprise invalide.']);
+
+    echo json_encode([
+        "success" => false,
+        "message" => "Session entreprise ou utilisateur invalide."
+    ]);
+
     exit;
 }
 
-if ($conn->connect_error) {
-    die(json_encode([
-        "success" => false,
-        "message" => $conn->connect_error
-    ]));
-}
+// --------------------------------------------------
+// 2. CALCUL DES TOTAUX
+// --------------------------------------------------
 
-$sql = "SELECT
-            AVG(Base) AS moyenneBase,
-            SUM(PoidsAir) AS totalPoidsAir,
-            SUM(PoidsEau) AS totalPoidsEau,
-            SUM(Montant) AS totalMontant
-        FROM TempTransactionOr WHERE company_id = $company_id";
+$sql = "
+    SELECT
+        AVG(Base) AS moyenneBase,
+        SUM(PoidsAir) AS totalPoidsAir,
+        SUM(PoidsEau) AS totalPoidsEau,
+        SUM(Montant) AS totalMontant
+    FROM temptransactionor
+    WHERE company_id = ?
+    AND user_id = ?
+";
 
-$result = $conn->query($sql);
+$stmt = mysqli_prepare($conn, $sql);
 
-if ($result && $row = $result->fetch_assoc()) {
+if (!$stmt) {
 
-    echo json_encode([
-        "success" => true,
-        "moyenneBase" => (float)$row["moyenneBase"],
-        "totalPoidsAir" => (float)$row["totalPoidsAir"],
-        "totalPoidsEau" => (float)$row["totalPoidsEau"],
-        "totalMontant" => (float)$row["totalMontant"]
-    ]);
-
-} else {
+    http_response_code(500);
 
     echo json_encode([
         "success" => false,
-        "message" => "Aucune donnée."
+        "message" => "Erreur de préparation : " . mysqli_error($conn)
     ]);
 
+    exit;
 }
 
-$conn->close();
+mysqli_stmt_bind_param(
+    $stmt,
+    "ii",
+    $company_id,
+    $user_id
+);
+
+if (!mysqli_stmt_execute($stmt)) {
+
+    http_response_code(500);
+
+    echo json_encode([
+        "success" => false,
+        "message" => "Erreur de calcul : " . mysqli_stmt_error($stmt)
+    ]);
+
+    mysqli_stmt_close($stmt);
+    exit;
+}
+
+$result = mysqli_stmt_get_result($stmt);
+
+$row = mysqli_fetch_assoc($result);
+
+// --------------------------------------------------
+// 3. RETOUR DES RESULTATS
+// --------------------------------------------------
+
+echo json_encode([
+    "success" => true,
+    "moyenneBase" => (float) ($row["moyenneBase"] ?? 0),
+    "totalPoidsAir" => (float) ($row["totalPoidsAir"] ?? 0),
+    "totalPoidsEau" => (float) ($row["totalPoidsEau"] ?? 0),
+    "totalMontant" => (float) ($row["totalMontant"] ?? 0)
+]);
+
+mysqli_stmt_close($stmt);

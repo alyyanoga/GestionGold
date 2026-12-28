@@ -1,15 +1,20 @@
+
 <?php
+
 require_once __DIR__ . '/../includes/session_check.php';
 
 include "../includes/header.php";
 include(__DIR__ . "/../functions/functions.php");
 
-    /*---INITIALISATION----*/
-    $Regiment= dernier_numero_regiment($conn);
-    date_default_timezone_set('Africa/Bamako');
-    $heure = date('H:i:s');
+date_default_timezone_set('Africa/Bamako');
 
-    //* Charger uniquement les clients de l'entreprise connectée */
+$heure = date('H:i:s');
+
+// ======================================================
+// 1. INITIALISATION
+// ======================================================
+
+$Regiment = dernier_numero_regiment($conn);
 
 $company_id = (int)($_SESSION['company_id'] ?? 0);
 
@@ -17,87 +22,232 @@ if ($company_id <= 0) {
     die("Erreur : entreprise non identifiée.");
 }
 
-$sql = "SELECT * FROM clients WHERE company_id = ? ORDER BY Id DESC";
+// ======================================================
+// 2. CHARGEMENT DES CLIENTS DE L'ENTREPRISE
+// ======================================================
+
+$sql = "
+    SELECT *
+    FROM clients
+    WHERE company_id = ?
+    ORDER BY Id DESC
+";
 
 $stmt = mysqli_prepare($conn, $sql);
 
 mysqli_stmt_bind_param($stmt, "i", $company_id);
-
 mysqli_stmt_execute($stmt);
 
 $result = mysqli_stmt_get_result($stmt);
 
-    /* RECUPERATION DES DONNEES CLIENT */
+mysqli_stmt_close($stmt);
+
+// ======================================================
+// 3. RECUPERATION DES DONNEES CLIENT
+// ======================================================
+
+$client_data = [];
 
 if (isset($_GET['txtIdClient']) && !empty($_GET['txtIdClient'])) {
 
     $Id_client = (int) $_GET['txtIdClient'];
-    $company_id = (int)($_SESSION['company_id'] ?? 0);
 
-    $sqlClient = "SELECT * FROM clients
-                  WHERE Id = ?
-                  AND company_id = ?";
+    $sqlClient = "
+        SELECT *
+        FROM clients
+        WHERE Id = ?
+        AND company_id = ?
+    ";
 
     $stmtClient = mysqli_prepare($conn, $sqlClient);
 
-    mysqli_stmt_bind_param($stmtClient, "ii", $Id_client, $company_id);
+    mysqli_stmt_bind_param(
+        $stmtClient,
+        "ii",
+        $Id_client,
+        $company_id
+    );
 
     mysqli_stmt_execute($stmtClient);
 
     $resClient = mysqli_stmt_get_result($stmtClient);
 
-    $client_data = mysqli_fetch_assoc($resClient);
+    $client_data = mysqli_fetch_assoc($resClient) ?: [];
+
+    mysqli_stmt_close($stmtClient);
 }
 
-     /* INSERER L'ACHAT DEVISE DANS LE COMPTE CLIENT */
+// ======================================================
+// 4. ENREGISTREMENT ACHAT DEVISE
+//    PROTECTION CONTRE LES ACHATS SIMULTANES
+// ======================================================
+
 if (isset($_POST['btn_valider_devise'])) {
 
-    $Date = $_POST['txtDate'] ?? '';
-    $Compte = $_POST['txtCompte'] ?? '';
-    $Client = $_POST['txtNomComplet'] ?? '';
-    $R_client = $_POST['txtRepClient'] ?? '';
-    $Prix =$_POST['txtTaux'] ?? '';
-    $Quantite = str_replace(' ', '', $_POST['txtMontantUSD'] ?? '');
-   $Montant_depot = str_replace(' ', '', $_POST['txtMontantCFA']);
-    $Montant_retrait = "0";
-    $Ancien_solde  =  str_replace(' ', '', $_POST['txtSolde']);
-    $Regiment = $_POST['txtRegiment'] ?? '';
-    $Id_client = $_POST['txtIdClient'] ?? '';
-    $Nature = "ACHAT DEVISE";
-    $Transactions = $Nature;
-    $Utilisateur = ($_SESSION['Prenom'] ?? '') . " " . ($_SESSION['Nom'] ?? '');
-    $Nom_R_client = $_POST['txtRepClient'] ?? '';
-    /*------RECUPERER L'ANCIEN SOLDE DE LA CAISSE-------*/
-    $Ancien_solde_caisse  = (int) str_replace(' ', '', $_POST['txtSoldeCaisse']);
+    $transactionActive = false;
+    $save = false;
 
-    /*----INSERTION DANS LA TABLE MOUVEMENT CAISE------*/
+    try {
 
-    $Debit = (int) str_replace(' ', '', $_POST['txtMontantCFA']);
-    $Credit = "0";
-    $Transaction = $Nature;   
+        // ----------------------------------------------
+        // A. RECUPERATION DES DONNEES
+        // ----------------------------------------------
 
-    if (
-        empty($Montant_depot)
-    ) {
+        $Date = trim($_POST['txtDate'] ?? '');
+        $Compte = trim($_POST['txtCompte'] ?? '');
+        $Client = trim($_POST['txtNomComplet'] ?? '');
+        $R_client = trim($_POST['txtRepClient'] ?? '');
 
-        echo "
-        <script>
-            alert('Veuillez remplir tous les champs !!!');
-        </script>
+        $Prix = trim($_POST['txtTaux'] ?? '');
+
+        $Quantite = str_replace(
+            [" ", "\xC2\xA0"],
+            "",
+            $_POST['txtMontantUSD'] ?? ''
+        );
+
+        $Montant_depot = str_replace(
+            [" ", "\xC2\xA0"],
+            "",
+            $_POST['txtMontantCFA'] ?? ''
+        );
+
+        $Montant_depot = str_replace(',', '.', $Montant_depot);
+
+        $Montant_retrait = "0";
+
+        $Regiment = trim($_POST['txtRegiment'] ?? '');
+
+        $Id_client = (int)($_POST['txtIdClient'] ?? 0);
+
+        $Nature = "ACHAT DEVISE";
+        $Transactions = $Nature;
+
+        $Utilisateur =
+            ($_SESSION['Prenom'] ?? '') . " " .
+            ($_SESSION['Nom'] ?? '');
+
+        $Nom_R_client = $R_client;
+
+        // ----------------------------------------------
+        // B. VERIFICATION DES DONNEES
+        // ----------------------------------------------
+
+        if (
+            $Id_client <= 0 ||
+            $Montant_depot === '' ||
+            !is_numeric($Montant_depot) ||
+            (float)$Montant_depot <= 0 ||
+            $Prix === '' ||
+            $Regiment === ''
+        ) {
+            throw new Exception(
+                "Veuillez vérifier le client, le montant, le taux et le règlement."
+            );
+        }
+
+        $Montant_depot = (float)$Montant_depot;
+
+        // ----------------------------------------------
+        // C. DEMARRER LA TRANSACTION SQL
+        // ----------------------------------------------
+
+        if (!mysqli_begin_transaction($conn)) {
+            throw new Exception(
+                "Impossible de démarrer la transaction SQL."
+            );
+        }
+
+        $transactionActive = true;
+
+        // ----------------------------------------------
+        // D. VERROUILLER LE COMPTE CLIENT
+        // ----------------------------------------------
+
+        $sqlVerrou = "
+            SELECT
+                Solde,
+                Numero,
+                Prenom,
+                Nom,
+                Telephone
+            FROM clients
+            WHERE Id = ?
+            AND company_id = ?
+            FOR UPDATE
         ";
 
-    } else {
-        $nouveau_solde = $Ancien_solde + $Montant_depot;
-       // $nouveau_solde_caisse = $Ancien_solde_caisse + $Montant_depot;
+        $stmtVerrou = mysqli_prepare($conn, $sqlVerrou);
 
-        $save = modifier_solde_client($Id_client, $nouveau_solde);
-      //  $save_caisse = modifier_solde_caisse($nouveau_solde_caisse);
+        if (!$stmtVerrou) {
+            throw new Exception(mysqli_error($conn));
+        }
+
+        mysqli_stmt_bind_param(
+            $stmtVerrou,
+            "ii",
+            $Id_client,
+            $company_id
+        );
+
+        if (!mysqli_stmt_execute($stmtVerrou)) {
+            throw new Exception(mysqli_stmt_error($stmtVerrou));
+        }
+
+        $resultat = mysqli_stmt_get_result($stmtVerrou);
+
+        $client = mysqli_fetch_assoc($resultat);
+
+        mysqli_stmt_close($stmtVerrou);
+
+        if (!$client) {
+            throw new Exception(
+                "Le compte client est introuvable dans cette entreprise."
+            );
+        }
+
+        // ----------------------------------------------
+        // E. RECUPERER LE SOLDE REEL
+        // ----------------------------------------------
+
+        // Ne pas utiliser le solde caché envoyé par le formulaire.
+        // On utilise celui qui vient d'être lu dans la base.
+
+        $Ancien_solde = (float)$client['Solde'];
+
+        $nouveau_solde = $Ancien_solde + $Montant_depot;
+
+        // Récupérer les informations réelles du client
+        $Compte = $client['Numero'];
+
+        $Client = $client['Prenom'] . " " .
+                  $client['Nom'] . " " .
+                  $client['Telephone'];
+
+        // ----------------------------------------------
+        // F. METTRE A JOUR LE SOLDE CLIENT
+        // ----------------------------------------------
+
+        $miseAJour = modifier_solde_client(
+            $Id_client,
+            $nouveau_solde
+        );
+
+        if (!$miseAJour) {
+            throw new Exception(
+                "Erreur lors de la mise à jour du solde client."
+            );
+        }
+
+        // ----------------------------------------------
+        // G. ENREGISTRER LE MOUVEMENT
+        // ----------------------------------------------
 
         $save = faire_depot(
             $Date,
             $Compte,
             $Client,
-            "ACHAT $$$ / ". $R_client,
+            "ACHAT $$$ / " . $R_client,
             $Prix,
             $Quantite,
             $Montant_depot,
@@ -108,32 +258,79 @@ if (isset($_POST['btn_valider_devise'])) {
             $Id_client,
             $Utilisateur,
             $Nature,
-            $Nom_R_client
+            $Nom_R_client,
+            $company_id
         );
-        $save = ajout_regiments($Regiment);
+
+        if (!$save) {
+            throw new Exception(
+                "Erreur lors de l'enregistrement du mouvement."
+            );
+        }
+
+        // ----------------------------------------------
+        // H. VALIDER LA TRANSACTION
+        // ----------------------------------------------
+
+        if (!mysqli_commit($conn)) {
+            throw new Exception(
+                "Impossible de valider l'achat."
+            );
+        }
+
+        $transactionActive = false;
+
+        $save = true;
+
+    } catch (Throwable $e) {
+
+        // Annuler toutes les opérations en cas d'erreur
+
+        if ($transactionActive) {
+            mysqli_rollback($conn);
+            $transactionActive = false;
+        }
+
+        error_log(
+            "ERREUR ACHAT DEVISE : " . $e->getMessage()
+        );
+
+        echo "<script>
+            alert(" .
+            json_encode(
+                "Erreur lors de l'achat : " . $e->getMessage()
+            ) .
+            ");
+        </script>";
+
+        $save = false;
+    }
+
+    // ==================================================
+    // 5. REDIRECTION ET FACTURE
+    // ==================================================
+
+    if ($save) {
+
         $idAchat = $Regiment;
 
-         if ($save) {
+        echo "
+        <script>
+            window.open(
+                '../pdf/facture_a_devise.php?Id=" .
+                rawurlencode($idAchat) .
+                "',
+                '_blank'
+            );
 
-         
-            echo "
-            <script>
-            window.location='_a_devise.php';
-            window.open('../pdf/facture_a_devise.php?Id=$idAchat');
-            
-            </script>
-            ";
-        
-            $Regiment = dernier_numero_regiment($conn);
-
-        } else {
-
-            echo mysqli_error($conn);
-
-        }
+            window.location.href = '_a_devise.php';
+        </script>
+        ";
     }
 }
+
 ?>
+
 
 <body>
 
@@ -196,8 +393,10 @@ if (isset($_POST['btn_valider_devise'])) {
                             <div class="input_field_groupe1">
                                 <div class="lbl-fiel">
                                     <label class="lbl">Rgmt:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</label>
-                                    <input type="text" class="rgmtDevise" name="txtRegiment" id="txtRegiment"  value="<?php echo sprintf("%04d", $Regiment); ?>" readonly>
+                                    <input type="text" class="rgmtDevise" name="txtRegiment" id="txtRegiment" value="<?= htmlspecialchars($_GET['txtRegiment'] ?? '', ENT_QUOTES, 'UTF-8') ?>" readonly>
                                 </div>
+
+                        
                                 <div class="lbl-fiel">
                                     <label class="lbl">Date:&nbsp;&nbsp;&nbsp;</label>
                                     <input type="text" name="txtDate" class="txtDateDevise" id="txtDate" value="<?php echo date('d/m/Y'); ?>" readonly><br>

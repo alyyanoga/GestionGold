@@ -870,6 +870,221 @@ $result = mysqli_query($conn, $sql);
 return $result;
 }
 
+
+//----------AJOUTER OPERATIONS ENGAGEMENT ACHAT ------------
+
+function faire_depot_or_engagement(
+    $Date,
+    $Compte,
+    $Client,
+    $R_client,
+    $Base,
+    $PoidsAir,
+    $PoidsEau,
+    $Densite,
+    $Carat,
+    $Prix,
+    $Montant,
+    $Mouvement,
+    $Regiment,
+    $Id_client,
+    $Utilisateur
+) {
+
+    global $conn;
+
+    $company_id = (int) company_id_actuelle();
+    $Heure = date("H:i:s");
+
+    if ($company_id <= 0 || empty($Regiment)) {
+        return false;
+    }
+
+    // Récupérer toutes les opérations du régiment
+    $sql = "INSERT INTO table_engagement_achat (
+                company_id,
+                Dates,
+                compteClient,
+                NomClient,
+                NomRepClient,
+                Base,
+                PoidsAir,
+                PoidsEau,
+                Densite,
+                Carat,
+                PrixUnitaire,
+                Montant,
+                Mouvement,
+                Rgmt,
+                idClient,
+                NomUser,
+                Heure
+            )
+
+            SELECT
+                t.company_id,
+                t.Dates,
+                t.compteClient,
+                t.NomClient,
+                t.NomRepClient,
+                t.Base,
+                t.PoidsAir,
+                t.PoidsEau,
+                t.Densite,
+                t.Carat,
+                t.PrixUnitaire,
+                t.Montant,
+                t.Mouvement,
+                t.Rgmt,
+                t.idClient,
+                t.NomUser,
+                t.Heure
+
+            FROM transaction_totale_or t
+
+            WHERE t.Rgmt = ?
+            AND t.company_id = ?
+
+            ORDER BY t.Id ASC";
+
+    $stmt = mysqli_prepare($conn, $sql);
+
+    if (!$stmt) {
+        error_log("Erreur préparation engagement : " . mysqli_error($conn));
+        return false;
+    }
+
+    mysqli_stmt_bind_param(
+        $stmt,
+        "si",
+        $Regiment,
+        $company_id
+    );
+
+    $result = mysqli_stmt_execute($stmt);
+
+    if (!$result) {
+        error_log(
+            "Erreur insertion engagement : " .
+            mysqli_stmt_error($stmt)
+        );
+    }
+
+    $nombre_operations = mysqli_stmt_affected_rows($stmt);
+
+    mysqli_stmt_close($stmt);
+
+    return $result && $nombre_operations > 0;
+}
+
+
+//----------AJOUTER OPERATIONS ENGAGEMENT VENTE ------------
+
+function faire_depot_or_engagement_vente(
+    $Date,
+    $Compte,
+    $Client,
+    $R_client,
+    $Base,
+    $PoidsAir,
+    $PoidsEau,
+    $Densite,
+    $Carat,
+    $Prix,
+    $Montant,
+    $Mouvement,
+    $Regiment,
+    $Id_client,
+    $Utilisateur
+) {
+
+    global $conn;
+
+    $company_id = (int) company_id_actuelle();
+    $Heure = date("H:i:s");
+
+    if ($company_id <= 0 || empty($Regiment)) {
+        return false;
+    }
+
+    // Récupérer toutes les opérations du régiment
+    $sql = "INSERT INTO table_engagement_vente (
+                company_id,
+                Dates,
+                compteClient,
+                NomClient,
+                NomRepClient,
+                Base,
+                PoidsAir,
+                PoidsEau,
+                Densite,
+                Carat,
+                PrixUnitaire,
+                Montant,
+                Mouvement,
+                Rgmt,
+                idClient,
+                NomUser,
+                Heure
+            )
+
+            SELECT
+                t.company_id,
+                t.Dates,
+                t.compteClient,
+                t.NomClient,
+                t.NomRepClient,
+                t.Base,
+                t.PoidsAir,
+                t.PoidsEau,
+                t.Densite,
+                t.Carat,
+                t.PrixUnitaire,
+                t.Montant,
+                t.Mouvement,
+                t.Rgmt,
+                t.idClient,
+                t.NomUser,
+                t.Heure
+
+            FROM transaction_totale_or t
+
+            WHERE t.Rgmt = ?
+            AND t.company_id = ?
+
+            ORDER BY t.Id ASC";
+
+    $stmt = mysqli_prepare($conn, $sql);
+
+    if (!$stmt) {
+        error_log("Erreur préparation engagement : " . mysqli_error($conn));
+        return false;
+    }
+
+    mysqli_stmt_bind_param(
+        $stmt,
+        "si",
+        $Regiment,
+        $company_id
+    );
+
+    $result = mysqli_stmt_execute($stmt);
+
+    if (!$result) {
+        error_log(
+            "Erreur insertion engagement : " .
+            mysqli_stmt_error($stmt)
+        );
+    }
+
+    $nombre_operations = mysqli_stmt_affected_rows($stmt);
+
+    mysqli_stmt_close($stmt);
+
+    return $result && $nombre_operations > 0;
+}
+
+
 //----------AJOUTER OPERATIONS STOCK OR DEPOT------------
 
 function faire_stock_depot_or(

@@ -134,213 +134,428 @@ if (isset($_GET['txtIdClient']) && !empty($_GET['txtIdClient'])) {
 
 if (isset($_POST['btn_valider_depot'])) {
 
-    $Date = $_POST['txtDate'] ?? '';
-    $Compte = $_POST['txtCompte'] ?? '';
-    $Client = $_POST['txtNomComplet'] ?? '';
-    $R_client = $_POST['txtRepClient'] ?? '';
+    date_default_timezone_set('Africa/Bamako');
 
-    $Prix = "";
-    $Quantite = "";
-
-    $Montant_depot = (int)str_replace(
-        ' ',
-        '',
-        $_POST['txtMontant'] ?? '0'
-    );
-
-    $Montant_retrait = 0;
-
-    $Ancien_solde = (int)str_replace(
-        ' ',
-        '',
-        $_POST['txtSolde'] ?? '0'
-    );
-
-    $Regiment = $_POST['txtRegiment'] ?? '';
+    $Date = trim($_POST['txtDate'] ?? date('d/m/Y'));
+    $R_client = trim($_POST['txtRepClient'] ?? '');
     $Id_client = (int)($_POST['txtIdClient'] ?? 0);
 
+    // Le montant est converti en entier après suppression des espaces.
+    $montantBrut = preg_replace('/\s+/', '', $_POST['txtMontant'] ?? '0');
+    $Montant_depot = (int)$montantBrut;
+
+    // Le régiment a déjà été créé par l'appel AJAX de réservation.
+    // Il ne faut surtout pas appeler ajout_regiments() une deuxième fois.
+    $Regiment = (int)($_POST['txtRegiment'] ?? 0);
+
+    $SansCaisse = isset($_POST['checkbox']);
+
+    
+    $Prix = 0;
+    $Quantite = 0;
+    $Montant_retrait = 0;
     $Nature = "DEPOT ARGENT";
-    $Transactions = $Nature;
+    $Transactions = "DEPOT ARGENT";
 
-    $Utilisateur = ($_SESSION['Prenom'] ?? '') . " " .
-                   ($_SESSION['Nom'] ?? '');
+   $prenomSession = trim((string)($_SESSION['Prenom'] ?? ''));
+$nomSession = trim((string)($_SESSION['Nom'] ?? ''));
 
-    $Nom_R_client = $R_client;
+$Utilisateur = trim($prenomSession . ' ' . $nomSession);
 
-    /* VERIFICATION DES INFORMATIONS */
+if ($Utilisateur === '') {
+    throw new Exception("Impossible de récupérer le nom de l'utilisateur connecté.");
+}
 
     if (
-    empty($Compte) ||
-    empty($Client) ||
-    empty($R_client) ||
-    $Montant_depot == 0 ||
-    $Id_client <= 0
-) {
-
-        $message = "Veuillez remplir tous les champs.";
-
+        $Id_client <= 0 ||
+        $Montant_depot <= 0 ||
+        $Regiment <= 0 ||
+        $R_client === ''
+    ) {
+        $message = "Veuillez sélectionner un client et remplir correctement les champs.";
     } else {
 
-        /* VERIFICATION DE L'APPARTENANCE DU CLIENT */
+        $transactionActive = false;
 
-        $sqlVerif = "SELECT Id
-                     FROM clients
-                     WHERE Id = ?
-                     AND company_id = ?
-                     LIMIT 1";
+        try {
 
-        $stmtVerif = mysqli_prepare($conn, $sqlVerif);
+            /* =========================================
+               1. DÉMARRER LA TRANSACTION
+            ========================================= */
 
-        mysqli_stmt_bind_param(
-            $stmtVerif,
-            "ii",
-            $Id_client,
-            $company_id
-        );
+            if (!mysqli_begin_transaction($conn)) {
+                throw new Exception("Impossible de démarrer la transaction.");
+            }
 
-        mysqli_stmt_execute($stmtVerif);
+            $transactionActive = true;
 
-        $resVerif = mysqli_stmt_get_result($stmtVerif);
+            /* =========================================
+               2. VERROUILLER ET LIRE LE CLIENT
+            ========================================= */
 
-        $clientExiste = mysqli_fetch_assoc($resVerif);
+            $sqlClient = "
+                SELECT Numero, Prenom, Nom, Telephone, Solde
+                FROM clients
+                WHERE Id = ?
+                AND company_id = ?
+                LIMIT 1
+                FOR UPDATE
+            ";
 
-        mysqli_stmt_close($stmtVerif);
+            $stmt = mysqli_prepare($conn, $sqlClient);
 
-        if (!$clientExiste) {
+            if (!$stmt) {
+                throw new Exception(mysqli_error($conn));
+            }
 
-            die("Client introuvable ou non autorisé.");
-
-        }
-
-        /* NOUVEAU SOLDE CLIENT */
-
-        $nouveau_solde = $Ancien_solde + $Montant_depot;
-
-        /* =========================================
-           DEPOT AVEC CAISSE
-        ========================================= */
-
-        if (!isset($_POST['checkbox'])) {
-
-            $Ancien_solde_caisse = (int)$solde_caisse;
-
-            $nouveau_solde_caisse =
-                $Ancien_solde_caisse + $Montant_depot;
-
-            $Debit = $Montant_depot;
-            $Credit = 0;
-            $Transaction = $Nature;
-
-            $save = modifier_solde_client(
+            mysqli_stmt_bind_param(
+                $stmt,
+                "ii",
                 $Id_client,
-                $nouveau_solde
+                $company_id
             );
 
-            $save_caisse = modifier_solde_caisse(
-                $nouveau_solde_caisse
-            );
+            if (!mysqli_stmt_execute($stmt)) {
+                throw new Exception(mysqli_stmt_error($stmt));
+            }
 
-            $save = faire_depot(
-                $Date,
+            mysqli_stmt_bind_result(
+                $stmt,
                 $Compte,
-                $Client,
-                "DEPOT / " . $R_client,
-                $Prix,
-                $Quantite,
-                $Montant_depot,
-                $Montant_retrait,
-                $nouveau_solde,
-                $Transactions,
-                $Regiment,
-                $Id_client,
-                $Utilisateur,
-                $Nature,
-                $Nom_R_client
+                $PrenomClient,
+                $NomClient,
+                $TelephoneClient,
+                $Ancien_solde
             );
+
+            $clientExiste = mysqli_stmt_fetch($stmt);
+
+            mysqli_stmt_close($stmt);
+
+            if (!$clientExiste) {
+                throw new Exception("Client introuvable dans cette entreprise.");
+            }
+
+            // Les informations du client viennent de la base, pas du formulaire.
+            $Compte = (int)$Compte;
+
+            $Client = trim(
+                $PrenomClient . ' ' . $NomClient . ' ' . $TelephoneClient
+            );
+
+            $Ancien_solde = (float)$Ancien_solde;
+
+            $nouveau_solde = $Ancien_solde + $Montant_depot;
+
+            /* =========================================
+               3. VÉRIFIER LE RÉGIMENT
+            ========================================= */
+
+            $sqlRegiment = "
+                SELECT Numero
+                FROM regiments
+                WHERE Numero = ?
+                AND company_id = ?
+                LIMIT 1
+            ";
+
+            $stmt = mysqli_prepare($conn, $sqlRegiment);
+
+            if (!$stmt) {
+                throw new Exception(mysqli_error($conn));
+            }
+
+            mysqli_stmt_bind_param(
+                $stmt,
+                "ii",
+                $Regiment,
+                $company_id
+            );
+
+            if (!mysqli_stmt_execute($stmt)) {
+                throw new Exception(mysqli_stmt_error($stmt));
+            }
+
+            mysqli_stmt_store_result($stmt);
+
+            $regimentExiste = mysqli_stmt_num_rows($stmt) > 0;
+
+            mysqli_stmt_close($stmt);
+
+            if (!$regimentExiste) {
+                throw new Exception("Numéro de régiment invalide.");
+            }
+
+            /* =========================================
+               4. MODE NORMAL : VERROUILLER LA CAISSE
+            ========================================= */
+
+            $nouveau_solde_caisse = 0;
+
+            if (!$SansCaisse) {
+
+                $sqlCaisseLock = "
+                    SELECT Id, Solde
+                    FROM caisse
+                    WHERE company_id = ?
+                    LIMIT 1
+                    FOR UPDATE
+                ";
+
+                $stmt = mysqli_prepare($conn, $sqlCaisseLock);
+
+                if (!$stmt) {
+                    throw new Exception(mysqli_error($conn));
+                }
+
+                mysqli_stmt_bind_param(
+                    $stmt,
+                    "i",
+                    $company_id
+                );
+
+                if (!mysqli_stmt_execute($stmt)) {
+                    throw new Exception(mysqli_stmt_error($stmt));
+                }
+
+                mysqli_stmt_bind_result(
+                    $stmt,
+                    $IdCaisse,
+                    $Ancien_solde_caisse
+                );
+
+                $caisseExiste = mysqli_stmt_fetch($stmt);
+
+                mysqli_stmt_close($stmt);
+
+                if (!$caisseExiste) {
+                    throw new Exception("Aucune caisse trouvée pour cette entreprise.");
+                }
+
+                $Ancien_solde_caisse = (float)$Ancien_solde_caisse;
+
+                $nouveau_solde_caisse =
+                    $Ancien_solde_caisse + $Montant_depot;
+            }
+
+            /* =========================================
+               5. ENREGISTRER LE MOUVEMENT DU CLIENT
+            ========================================= */
+
+            $R_client_mouvement = "DEPOT / " . $R_client;
+            $Nom_R_client = $R_client;
+            $Heure = date('H:i:s');
+
+            $sqlDepot = "
+                INSERT INTO mouvement_totales (
+                    Date,
+                    Compte,
+                    Client,
+                    R_client,
+                    Prix,
+                    Quantite,
+                    Montant_depot,
+                    Montant_retrait,
+                    Solde,
+                    Transactions,
+                    Regiment,
+                    Id_client,
+                    Utilisateur,
+                    Nature,
+                    Heure,
+                    Nom_R_client,
+                    company_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ";
+
+            $stmt = mysqli_prepare($conn, $sqlDepot);
+
+            if (!$stmt) {
+                throw new Exception(mysqli_error($conn));
+            }
+
+            error_log("Transactions = " . $Transactions);
+error_log("Utilisateur = " . $Utilisateur);
+error_log("Nature = " . $Nature);
+            mysqli_stmt_bind_param(
+    $stmt,
+    "sissdddddsiissssi",
+    $Date,
+    $Compte,
+    $Client,
+    $R_client_mouvement,
+    $Prix,
+    $Quantite,
+    $Montant_depot,
+    $Montant_retrait,
+    $nouveau_solde,
+    $Transactions,
+    $Regiment,
+    $Id_client,
+    $Utilisateur,
+    $Nature,
+    $Heure,
+    $Nom_R_client,
+    $company_id
+);
+
+            if (!mysqli_stmt_execute($stmt)) {
+                throw new Exception(mysqli_stmt_error($stmt));
+            }
 
             $idDepot = mysqli_insert_id($conn);
 
-            $save = ajout_caisse(
-                $Date,
-                "DEPOT / " . $Client,
-                $Debit,
-                $Credit,
-                $nouveau_solde_caisse,
-                $Transaction,
-                $Utilisateur
-            );
+            mysqli_stmt_close($stmt);
 
-            $save = ajout_regiments($Regiment);
-
-            if ($save) {
-
-                echo "
-                <script>
-                    window.location='_depot.php';
-                    window.open('../pdf/facture_depot.php?Id=$idDepot');
-                </script>
-                ";
-
-                $Regiment = dernier_numero_regiment($conn);
-
-            } else {
-
-                echo mysqli_error($conn);
-
+            if ($idDepot <= 0) {
+                throw new Exception("Impossible de récupérer la facture du dépôt.");
             }
 
-        }
+            /* =========================================
+               6. METTRE À JOUR LE SOLDE DU CLIENT
+            ========================================= */
 
-        /* =========================================
-           DEPOT EN MODE REPORTING
-        ========================================= */
+            $sqlUpdateClient = "
+                UPDATE clients
+                SET Solde = ?
+                WHERE Id = ?
+                AND company_id = ?
+            ";
 
-        else {
+            $stmt = mysqli_prepare($conn, $sqlUpdateClient);
 
-            $save = modifier_solde_client(
-                $Id_client,
-                $nouveau_solde
-            );
+            if (!$stmt) {
+                throw new Exception(mysqli_error($conn));
+            }
 
-            $save = faire_depot(
-                $Date,
-                $Compte,
-                $Client,
-                "DEPOT / " . $R_client,
-                $Prix,
-                $Quantite,
-                $Montant_depot,
-                $Montant_retrait,
+            mysqli_stmt_bind_param(
+                $stmt,
+                "dii",
                 $nouveau_solde,
-                $Transactions,
-                $Regiment,
                 $Id_client,
-                $Utilisateur,
-                $Nature,
-                $Nom_R_client
+                $company_id
             );
 
-            $idDepot = mysqli_insert_id($conn);
-
-            $save = ajout_regiments($Regiment);
-
-            if ($save) {
-
-                echo "
-                <script>
-                    window.location='_depot.php';
-                    window.open('../pdf/facture_depot.php?Id=$idDepot');
-                </script>
-                ";
-
-                $Regiment = dernier_numero_regiment($conn);
-
-            } else {
-
-                echo mysqli_error($conn);
-
+            if (!mysqli_stmt_execute($stmt)) {
+                throw new Exception(mysqli_stmt_error($stmt));
             }
 
+            mysqli_stmt_close($stmt);
+
+            /* =========================================
+               7. MODE NORMAL : METTRE À JOUR LA CAISSE
+                  ET ENREGISTRER SON MOUVEMENT
+            ========================================= */
+
+            if (!$SansCaisse) {
+
+                $sqlUpdateCaisse = "
+                    UPDATE caisse
+                    SET Solde = ?
+                    WHERE Id = ?
+                    AND company_id = ?
+                ";
+
+                $stmt = mysqli_prepare($conn, $sqlUpdateCaisse);
+
+                if (!$stmt) {
+                    throw new Exception(mysqli_error($conn));
+                }
+
+                mysqli_stmt_bind_param(
+                    $stmt,
+                    "dii",
+                    $nouveau_solde_caisse,
+                    $IdCaisse,
+                    $company_id
+                );
+
+                if (!mysqli_stmt_execute($stmt)) {
+                    throw new Exception(mysqli_stmt_error($stmt));
+                }
+
+                mysqli_stmt_close($stmt);
+
+                $Debit = $Montant_depot;
+                $Credit = 0;
+                $ClientCaisse = "DEPOT / " . $Client;
+                $TransactionCaisse = $Nature;
+
+                $sqlMouvementCaisse = "
+                    INSERT INTO mouvement_caisse (
+                        Date,
+                        Client,
+                        Debit,
+                        Credit,
+                        Solde,
+                        Transaction,
+                        Utilisateur,
+                        company_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ";
+
+                $stmt = mysqli_prepare($conn, $sqlMouvementCaisse);
+
+                if (!$stmt) {
+                    throw new Exception(mysqli_error($conn));
+                }
+
+                mysqli_stmt_bind_param(
+                    $stmt,
+                    "ssdddssi",
+                    $Date,
+                    $ClientCaisse,
+                    $Debit,
+                    $Credit,
+                    $nouveau_solde_caisse,
+                    $TransactionCaisse,
+                    $Utilisateur,
+                    $company_id
+                );
+
+                if (!mysqli_stmt_execute($stmt)) {
+                    throw new Exception(mysqli_stmt_error($stmt));
+                }
+
+                mysqli_stmt_close($stmt);
+            }
+
+            /* =========================================
+               8. VALIDER TOUTES LES OPÉRATIONS
+            ========================================= */
+
+            if (!mysqli_commit($conn)) {
+                throw new Exception("Impossible de valider la transaction.");
+            }
+
+            $transactionActive = false;
+
+            /* =========================================
+               9. OUVRIR LA FACTURE APRÈS VALIDATION
+            ========================================= */
+
+            echo "
+                <script>
+                    window.open(
+                        '../pdf/facture_depot.php?Id=" . (int)$idDepot . "',
+                        '_blank'
+                    );
+
+                    window.location.href = '_depot.php';
+                </script>
+            ";
+
+            exit;
+
+        } catch (Throwable $e) {
+
+            if ($transactionActive) {
+                mysqli_rollback($conn);
+            }
+
+            error_log("Erreur dépôt atomique : " . $e->getMessage());
+
+            $message = "Le dépôt n'a pas été enregistré : " . $e->getMessage();
         }
     }
 }
@@ -432,8 +647,13 @@ include "../includes/nav_gestion_clients.php";
                 Choisir client
             </button>
         </div>
-
+        
         <div class="input-field-depot">
+            <?php if (!empty($message)) { ?>
+    <div class="message-erreur">
+        <?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?>
+    </div>
+<?php } ?>
 
             <form action="" method="post" id="form-client" autocomplete="off">
 
@@ -462,12 +682,12 @@ include "../includes/nav_gestion_clients.php";
                            readonly>
 
                     <label class="lbl">Rgmt:</label>
-
-                    <input type="text" class="rgmt" name="txtRegiment"
-                           id="txtRegiment"
-                           value="<?= sprintf("%04d", $Regiment) ?>"
-                           readonly>
-
+                    <input type="text"
+                        class="rgmt"
+                        name="txtRegiment"
+                        id="txtRegiment"
+                        value="<?= htmlspecialchars($_GET['txtRegiment'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                        readonly>
                     <label class="lbl">Date:</label>
 
                     <input type="text" name="txtDate" class="date"
@@ -669,6 +889,62 @@ include "../includes/nav_gestion_clients.php";
                                     <i class="bi bi-printer"></i>
                                 </button>
 
+                                <?php
+                            } elseif (
+                                $row['Transactions'] == 'DEPOT ARGENT' &&
+                                $row['Nature'] == 'DEPOT ARGENT DIFFERENCE'
+                            ) {
+                            ?>
+
+                                <button onclick="window.open(
+                                    '../pdf/revoir_facture_engagement_achat.php?rgmt=<?= urlencode($row['Regiment']) ?>&Nature=<?= urlencode('DEPOT ARGENT DIFFERENCE') ?>&date=<?= urlencode($row['Date']) ?>&heure=<?= urlencode($row['Heure']) ?>',
+                                    '_blank'
+                                    )" class="btn-print">
+                                    <i class="bi bi-printer"></i>
+                                </button>
+                            <?php
+                            
+                            } elseif (
+                                $row['Transactions'] == 'RETRAIT ARGENT' &&
+                                $row['Nature'] == 'RETRAIT ARGENT DIFFERENCE'
+                            ) {
+                            ?>
+
+                                <button onclick="window.open(
+                                    '../pdf/revoir_facture_engagement_achat.php?rgmt=<?= urlencode($row['Regiment']) ?>&Nature=<?= urlencode('RETRAIT ARGENT DIFFERENCE') ?>&date=<?= urlencode($row['Date']) ?>&heure=<?= urlencode($row['Heure']) ?>',
+                                    '_blank'
+                                    )" class="btn-print">
+                                    <i class="bi bi-printer"></i>
+                                </button>
+                            <?php
+
+                            } elseif (
+                                $row['Transactions'] == 'DEPOT ARGENT' &&
+                                $row['Nature'] == 'DEPOT VENTE ARGENT DIFFERENCE'
+                            ) {
+                            ?>
+
+                                <button onclick="window.open(
+                                    '../pdf/revoir_facture_engagement_vente.php?rgmt=<?= urlencode($row['Regiment']) ?>&Nature=<?= urlencode('DEPOT VENTE ARGENT DIFFERENCE') ?>&date=<?= urlencode($row['Date']) ?>&heure=<?= urlencode($row['Heure']) ?>',
+                                    '_blank'
+                                    )" class="btn-print">
+                                    <i class="bi bi-printer"></i>
+                                </button>
+                            <?php
+
+                            } elseif (
+                                $row['Transactions'] == 'RETRAIT ARGENT' &&
+                                $row['Nature'] == 'RETRAIT VENTE ARGENT DIFFERENCE'
+                            ) {
+                            ?>
+
+                                <button onclick="window.open(
+                                    '../pdf/revoir_facture_engagement_vente.php?rgmt=<?= urlencode($row['Regiment']) ?>&Nature=<?= urlencode('RETRAIT VENTE ARGENT DIFFERENCE') ?>&date=<?= urlencode($row['Date']) ?>&heure=<?= urlencode($row['Heure']) ?>',
+                                    '_blank'
+                                    )" class="btn-print">
+                                    <i class="bi bi-printer"></i>
+                                </button>
+
                             <?php } ?>
 
                         </td>
@@ -796,7 +1072,8 @@ include "../includes/nav_gestion_clients.php";
                             '<?= htmlspecialchars(addslashes($row['Prenom'] . ' ' . $row['Nom'] . ' ' . $row['Telephone']), ENT_QUOTES, 'UTF-8') ?>',
                             '<?= htmlspecialchars(addslashes($row['Numero']), ENT_QUOTES, 'UTF-8') ?>',
                             '<?= (int)$row['Id'] ?>',
-                            '<?= htmlspecialchars((string)$row['Solde'], ENT_QUOTES, 'UTF-8') ?>'
+                            '<?= htmlspecialchars((string)$row['Solde'], ENT_QUOTES, 'UTF-8') ?>',
+                            
                         )">
 
                         <td><?= htmlspecialchars($row['Numero'] ?? '') ?></td>

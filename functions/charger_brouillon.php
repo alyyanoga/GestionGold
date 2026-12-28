@@ -70,8 +70,12 @@ while ($row = mysqli_fetch_assoc($result)) {
         $row['Montants'] ?? '',
         $row['Mouvements'] ?? '',
         $row['Rgmt'] ?? '',
+        $row['PoidsEau'] ?? '',
+        $row['Densite'] ?? '',
+        $row['Carat'] ?? '',
         $row['Agents'] ?? '',
         $row['idClient'] ?? ''
+        
     ];
 
     $argumentsJS = implode(',', array_map(
@@ -110,8 +114,12 @@ while ($row = mysqli_fetch_assoc($result)) {
         <td>" . h($row['Mouvements']) . "</td>
 
         <td>" . h($row['Rgmt']) . "</td>
+        <td>" . number_format((float)$row['PoidsEau'], 2, ',', ' ') . "</td>
+         <td>" . number_format((float)$row['Densite'], 4, ',', ' ') . "</td>
+          <td>" . number_format((float)$row['Carat'], 2, ',', ' ') . "</td>
 
         <td>" . h($row['Agents']) . "</td>
+       
 
     </tr>";
 }

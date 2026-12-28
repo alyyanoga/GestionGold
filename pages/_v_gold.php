@@ -62,35 +62,160 @@ require_once __DIR__ . '/../includes/session_check.php';
     $caisse_data = mysqli_fetch_assoc($resCaisse);
     }
 
-     /* FAIRE LE DEPOT OR DANS LE COMPTE CLIENT */
-    if (isset($_POST['btn_finale_vente'])) {
+    $save = false;
+     $save02 = true;
+   
+/* =====================================================
+   VALIDATION FINALE VENTE OR
+   ===================================================== */
+
+if (isset($_POST['btn_finale_vente'])) {
+
+    // =================================================
+    // 1. RECUPERATION DES DONNEES
+    // =================================================
+
+    $company_id = (int) company_id_actuelle();
 
     $Date = $_POST['txt_Date'] ?? '';
     $Compte = $_POST['txt_numero'] ?? '';
     $Client = $_POST['txt_Client'] ?? '';
     $R_client = $_POST['txt_Val_Rep_client'] ?? '';
 
+    $Base = cleanNumber($_POST['txt_Base'] ?? 0);
     $Prix = cleanNumber($_POST['txt_Base'] ?? 0);
-    $Quantite = cleanNumber($_POST['txt_Quantite'] ?? 0);
-    $Montant_retrait = cleanNumber($_POST['txt_Montant'] ?? 0);
 
+    $Quantite = cleanNumber($_POST['txt_Quantite'] ?? 0);
+    $PoidsEau = cleanNumber($_POST['txt_PoidsEau'] ?? 0);
+
+    $Carat = cleanNumber($_POST['txt_Carat'] ?? 0);
+    $Densite = cleanNumber($_POST['txt_Densite'] ?? 0);
+
+    $Montant = cleanNumber($_POST['txt_Montant'] ?? 0);
+    $Montant_retrait = $Montant;
+    $Montant_depot = 0;
+
+    // Ancien solde POST conservé uniquement pour compatibilité.
+    // Il ne sera pas utilisé pour calculer le nouveau solde.
     $Ancien_solde = cleanNumber($_POST['txt_solde_client'] ?? 0);
+
     $Ancien_solde_caisse = cleanNumber($_POST['txt_solde_caisse'] ?? 0);
 
+    $Mouvement = $_POST['txt_Mouvement'] ?? 'DEPOT OR';
+
     $Regiment = $_POST['txt_Rgmt'] ?? '';
-    $Id_client = $_POST['txt_id_client'] ?? '';
-    $Nom_R_client =  $R_client;
+    $Id_client = (int) ($_POST['txt_id_client'] ?? 0);
+
+    $Nom_R_client = $R_client;
 
     $Nature = "VENTE OR";
     $Transactions = $Nature;
-    $Utilisateur = ($_SESSION['Prenom'] ?? '') . " " . ($_SESSION['Nom'] ?? '');
 
+    $Utilisateur = ($_SESSION['Prenom'] ?? '') . " " .
+                   ($_SESSION['Nom'] ?? '');
 
-        $Montant_depot = 0;
+    // =================================================
+    // 2. INITIALISATION
+    // =================================================
+
+    $save1 = false;
+    $save2 = false;
+    $save4 = false;
+    $save02 = true;
+    $save = false;
+
+    $transactionActive = false;
+
+    try {
+
+        if ($company_id <= 0) {
+            throw new Exception("Entreprise non identifiée.");
+        }
+
+        if ($Id_client <= 0) {
+            throw new Exception("Identifiant du client invalide.");
+        }
+
+        // =================================================
+        // 3. DEMARRAGE TRANSACTION
+        // =================================================
+
+        if (!mysqli_begin_transaction($conn)) {
+            throw new Exception("Impossible de démarrer la transaction.");
+        }
+
+        $transactionActive = true;
+
+        // =================================================
+        // 4. VERROUILLAGE DU SOLDE CLIENT
+        // =================================================
+
+        $sqlClient = "
+            SELECT Solde
+            FROM clients
+            WHERE Id = ?
+            AND company_id = ?
+            FOR UPDATE
+        ";
+
+        $stmtClient = mysqli_prepare($conn, $sqlClient);
+
+        if (!$stmtClient) {
+            throw new Exception(
+                "Erreur préparation verrou client : " . mysqli_error($conn)
+            );
+        }
+
+        mysqli_stmt_bind_param(
+            $stmtClient,
+            "ii",
+            $Id_client,
+            $company_id
+        );
+
+        if (!mysqli_stmt_execute($stmtClient)) {
+            $erreur = mysqli_stmt_error($stmtClient);
+            mysqli_stmt_close($stmtClient);
+
+            throw new Exception("Erreur lecture solde client : " . $erreur);
+        }
+
+        $resultClient = mysqli_stmt_get_result($stmtClient);
+        $rowClient = mysqli_fetch_assoc($resultClient);
+
+        mysqli_stmt_close($stmtClient);
+
+        if (!$rowClient) {
+            throw new Exception(
+                "Client introuvable dans cette entreprise."
+            );
+        }
+
+        // Véritable solde actuel dans MySQL
+        $Ancien_solde = (float) $rowClient['Solde'];
+
+        // =================================================
+        // 5. CALCUL DU NOUVEAU SOLDE
+        // =================================================
 
         $nouveau_solde = $Ancien_solde - $Montant_retrait;
 
-        $save1 = modifier_solde_client($Id_client, $nouveau_solde);
+        // =================================================
+        // 6. MODIFICATION DU SOLDE CLIENT
+        // =================================================
+
+        $save1 = modifier_solde_client(
+            $Id_client,
+            $nouveau_solde
+        );
+
+        if (!$save1) {
+            throw new Exception("Erreur mise à jour solde client.");
+        }
+
+        // =================================================
+        // 7. ENREGISTREMENT DE LA VENTE OR
+        // =================================================
 
         $save2 = faire_vente_or(
             $Date,
@@ -110,12 +235,50 @@ require_once __DIR__ . '/../includes/session_check.php';
             $Nom_R_client
         );
 
-        //DEPOT ACHAT STOCK OR
+        if (!$save2) {
+            throw new Exception("Erreur enregistrement vente OR.");
+        }
+
+        // =================================================
+        // 8. ENREGISTREMENT DE L'ENGAGEMENT
+        // =================================================
+
+        if ($Mouvement == "Engagement") {
+
+            $save02 = faire_depot_or_engagement_vente(
+                $Date,
+                $Compte,
+                $Client,
+                $R_client,
+                $Base,
+                $Quantite,
+                $PoidsEau,
+                $Densite,
+                $Carat,
+                $Prix,
+                $Montant,
+                $Mouvement,
+                $Regiment,
+                $Id_client,
+                $Utilisateur
+            );
+
+            if (!$save02) {
+                throw new Exception(
+                    "Erreur enregistrement engagement vente."
+                );
+            }
+        }
+
+        // =================================================
+        // 9. ENREGISTREMENT DU STOCK VENTE OR
+        // =================================================
+
         $save4 = faire_stock_vente_or(
             $Date,
             $Compte,
             $Client,
-            "VENTE OR / ".$R_client,
+            "VENTE OR / " . $R_client,
             $Prix,
             $Quantite,
             0,
@@ -129,23 +292,97 @@ require_once __DIR__ . '/../includes/session_check.php';
             $Nom_R_client
         );
 
-        $save = ($save1 && $save2);
-    }
-        $id_op = intval($_POST['txt_id_op'] ?? 0);
-    if ($save) {
-
-          if ($id_op > 0) {
-            $sqlDel = "DELETE FROM brouillon_vente_or WHERE Id = '$id_op' AND company_id = $company_id";
-            $resultDel = mysqli_query($conn, $sqlDel);
-
-            if (!$resultDel) {
-                die("Erreur DELETE : " . mysqli_error($conn));
-            }
+        if (!$save4) {
+            throw new Exception("Erreur enregistrement stock vente OR.");
         }
+
+        // =================================================
+        // 10. VERIFICATION DES OPERATIONS
+        // =================================================
+
+        $save = (
+            $save1 &&
+            $save2 &&
+            $save4 &&
+            $save02
+        );
+
+        if (!$save) {
+            throw new Exception(
+                "Une ou plusieurs opérations n'ont pas été enregistrées."
+            );
+        }
+
+        // =================================================
+        // 11. SUPPRESSION DU BROUILLON
+        // =================================================
+
+        $id_op = (int) ($_POST['txt_id_op'] ?? 0);
+
+        if ($id_op > 0) {
+
+            $sqlDel = "
+                DELETE FROM brouillon_vente_or
+                WHERE Id = ?
+                AND company_id = ?
+            ";
+
+            $stmtDel = mysqli_prepare($conn, $sqlDel);
+
+            if (!$stmtDel) {
+                throw new Exception(
+                    "Erreur préparation suppression brouillon : " .
+                    mysqli_error($conn)
+                );
+            }
+
+            mysqli_stmt_bind_param(
+                $stmtDel,
+                "ii",
+                $id_op,
+                $company_id
+            );
+
+            if (!mysqli_stmt_execute($stmtDel)) {
+                $erreur = mysqli_stmt_error($stmtDel);
+                mysqli_stmt_close($stmtDel);
+
+                throw new Exception(
+                    "Erreur suppression brouillon : " . $erreur
+                );
+            }
+
+            mysqli_stmt_close($stmtDel);
+        }
+
+        // =================================================
+        // 12. VALIDATION DEFINITIVE
+        // =================================================
+
+        mysqli_commit($conn);
+        $transactionActive = false;
 
         echo "<script>window.location='_v_gold.php';</script>";
         exit;
+
+    } catch (Throwable $e) {
+
+        if ($transactionActive) {
+            mysqli_rollback($conn);
+        }
+
+        error_log(
+            "Erreur btn_finale_vente : " . $e->getMessage()
+        );
+
+        echo "<script>
+            alert(" . json_encode(
+                "Échec de l'enregistrement : " . $e->getMessage()
+            ) . ");
+        </script>";
     }
+}
+
 
     
     ?>
@@ -220,7 +457,7 @@ require_once __DIR__ . '/../includes/session_check.php';
 
                 <div class="middle_content_side">
                     <button type="button" name="btn_creer" class="btn_creer" id="btn_creer" disabled onclick="active_input()"; return false;> Créer</button><br>
-                    <button type="submit" name="btn_brouillon" class="btn_brouillon" id="btn_brouillon"  onclick="ouvrirModalBrouillon(); return false;"> Brouillons</button>
+                    <button type="submit" name="btn_brouillon" class="btn_brouillon" id="btn_brouillon"  onclick="ouvrirModalBrouillonVente(); return false;"> Brouillons</button>
                     <div class="img_content">
                         <img src="../assets/Icone/lingot-dor.png" alt="" srcset="" width="110px">
                     </div>
@@ -265,7 +502,7 @@ require_once __DIR__ . '/../includes/session_check.php';
                         <div class="groupe_btn">
 
                             <button type="button" name="btn_valide_achat" class="btn_valide_gold" id="btn_valide_vente"> Valider</button>
-                            <button type="button" name="btn_affiche_achat" class="btn_affiche_gold" id="btn_affiche_achat"> Afficher</button>
+                            <button type="button" name="btn_affiche_achat" class="btn_affiche_gold" id="btn_affiche_vente"> Afficher</button>
                         </div>
                     </div>
                 </div>
@@ -368,6 +605,9 @@ require_once __DIR__ . '/../includes/session_check.php';
                                 <th>Montant</th>
                                 <th>Mouvement</th>
                                 <th>Regiment</th>
+                                 <th>PoidsEau</th>
+                                <th>Densite</th>
+                                <th>Carat</th>
                                 <th>Agent</th>
                             </tr>
                         </thead>
@@ -387,6 +627,9 @@ require_once __DIR__ . '/../includes/session_check.php';
                                 '<?= $row['Montants'] ?? '' ?>',
                                 '<?= $row['Mouvements'] ?? '' ?>',
                                 '<?= $row['Rgmt'] ?? '' ?>',
+                                 '<?= $row['PoidsEau'] ?? '' ?>',
+                                  '<?= $row['Densite'] ?? '' ?>',
+                                   '<?= $row['Carat'] ?? '' ?>',
                                 '<?= $row['Agents'] ?? '' ?>',
                                 '<?= $row['idClient'] ?? '' ?>'
                             )">
@@ -400,6 +643,9 @@ require_once __DIR__ . '/../includes/session_check.php';
                                 <td><?= number_format($row['Montants'] ?? 0, 0, ',', ' ') ?></td>
                                 <td><?= $row['Mouvements'] ?? '' ?></td>
                                 <td><?= $row['Rgmt'] ?? '' ?></td>
+                                <td><?= $row['PoidsEau'] ?? '' ?></td>
+                                 <td><?= $row['Densite'] ?? '' ?></td>
+                                <td><?= $row['Carat'] ?? '' ?></td>
                                 <td><?= $row['Agents'] ?? '' ?></td>
 
                             </tr>
@@ -460,6 +706,9 @@ require_once __DIR__ . '/../includes/session_check.php';
                             <div class="input-content-validation-seven">
                                 <label for="">Quantité :</label>
                                 <input type="text" class="Quantite" name="txt_Quantite" id="txt_Quantite" readonly>
+                                 <input type="text" class="PoidsEau" name="txt_PoidsEau" id="txt_PoidsEau" readonly>
+                                 <input type="text" class="Carat" name="txt_Carat" id="txt_Carat" readonly>
+                                  <input type="text" class="Densite" name="txt_Densite" id="txt_Densite" readonly>
                             </div>
                              <div class="input-content-validation-eight">
                                 <label for="">Montant :</label>

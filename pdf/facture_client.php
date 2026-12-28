@@ -366,6 +366,8 @@ while ($row = mysqli_fetch_assoc($result)) {
     $totalDebit += (float)($row['Montant_depot'] ?? 0);
     $totalCredit += (float)($row['Montant_retrait'] ?? 0);
 
+    $MontantTontal =  $totalDebit - $totalCredit ;
+
     // Toutes les quantités
     $totalQuantite += $quantite;
 

@@ -13,6 +13,73 @@ function fermerModal(){
     document.getElementById("modalClient").style.display = "none";
 }
 
+function ouvrirModalEngagementAchat() {
+
+    const modal = document.getElementById("modalClientEngagementAchat");
+
+    if (!modal) {
+        console.error("Modal introuvable");
+        return;
+    }
+
+    modal.style.display = "block";
+    modal.style.visibility = "visible";
+    modal.classList.add("active");
+
+    console.log("Modal ouvert");
+
+    actualiserListeClientsEngagement();
+}
+
+function fermerModalEngagementAchat(){
+
+    document.getElementById("modalClientEngagementAchat").style.display = "none";
+}
+
+
+function ouvrirModalEngagementVente() {
+
+    const modal = document.getElementById("modalClientEngagementVente");
+
+    if (!modal) {
+        console.error("Modal introuvable");
+        return;
+    }
+
+    modal.style.display = "block";
+    modal.style.visibility = "visible";
+    modal.classList.add("active");
+
+    console.log("Modal ouvert");
+
+    actualiserListeClientsEngagementVente();
+}
+
+function fermerModalEngagementVente(){
+
+    document.getElementById("modalClientEngagementVente").style.display = "none";
+}
+
+let typeSelectionEngagement = "";
+
+function ouvrirModal(type){
+
+    typeSelectionEngagement = type;
+
+    document.getElementById("modalClientEngagementAchat").style.display = "block";
+
+}
+
+let typeSelectionEngagementVente = "";
+
+function ouvrirModal(type){
+
+    typeSelectionEngagementVente = type;
+
+    document.getElementById("modalClientEngagementVente").style.display = "block";
+
+}
+
 let typeSelection = "";
 
 function ouvrirModal(type){
@@ -23,77 +90,86 @@ function ouvrirModal(type){
 
 }
 
-function selectionnerClient(Nom, Numero, IdClient, Solde){
-    // Client.php
+async function selectionnerClient(Nom, Numero, IdClient, Solde) {
+
     document.getElementById("txtNomComplet").value = Nom;
     document.getElementById("txtRepClient").value = Nom;
     document.getElementById("txtCompte").value = Numero;
     document.getElementById("txtIdClient").value = IdClient;
     document.getElementById("txtSolde").value = Solde;
-    
-    // Déverrouiller les champs
 
     document.getElementById("txtMontant").disabled = false;
     document.getElementById("txtDate").disabled = false;
     document.getElementById("txtRepClient").disabled = false;
     document.getElementById("txtcheckbox").disabled = false;
     document.getElementById("btn_valider").disabled = false;
+
     document.getElementById("modalClient").style.display = "none";
 
-    // Virement_client.php
+    // Récupérer le régiment
+    const numero = await chargerDernierRegimentDepotRetrait(IdClient);
 
-    
+    if (!numero) {
+        return;
+    }
 
-      // envoyer vers PHP
-    // afficher les opérations du client
-     window.location.href = window.location.pathname + "?txtIdClient=" + IdClient;
+    // Recharger la page en conservant le régiment
+    window.location.href =
+        window.location.pathname +
+        "?txtIdClient=" + encodeURIComponent(IdClient) +
+        "&txtRegiment=" + encodeURIComponent(numero);
 }
 
 
-function selectionnerVirementClient(Nom, IdClient, Numero, Solde){
+async function selectionnerVirementClient(Nom, IdClient, Numero, Solde) {
 
-      if(typeSelection === "debiteur"){
+    if (typeSelection === "debiteur") {
+
         let crediteur = document.getElementById("txtCrediteur").value;
 
-        if(crediteur === Nom){
+        if (crediteur === Nom) {
+            alert("Le débiteur et le créditeur doivent être différents");
+            return;
+        }
 
-        alert("Le débiteur et le créditeur doivent être différents");
+        // Récupérer le régiment uniquement pour le débiteur
+        const numero = await chargerDernierRegimentDepotRetrait(IdClient);
 
-        return;
-    }
+        if (!numero) {
+            return;
+        }
+
+        // Afficher le régiment
+        document.getElementById("txtRegiment").value = numero;
 
         document.getElementById("txtDebiteur").value = Nom;
         document.getElementById("txtIdClientDebiteur").value = IdClient;
         document.getElementById("txtCompteDebiteur").value = Numero;
         document.getElementById("txtSoldeDebiteur").value = Solde;
 
+    } 
+    else if (typeSelection === "crediteur") {
 
-    }
-    else if(typeSelection === "crediteur"){
-
-        
         let debiteur = document.getElementById("txtDebiteur").value;
 
-        if(debiteur === Nom){
+        if (debiteur === Nom) {
+            alert("Le débiteur et le créditeur doivent être différents");
+            return;
+        }
 
-        alert("Le débiteur et le créditeur doivent être différents");
-
-        return;
-    }
+        // Ne pas générer un nouveau régiment
         document.getElementById("txtCrediteur").value = Nom;
         document.getElementById("txtIdClientCrediteur").value = IdClient;
         document.getElementById("txtCompteCrediteur").value = Numero;
         document.getElementById("txtSoldeCrediteur").value = Solde;
-
     }
-    document.getElementById("modalClient").style.display = "none";
-    
 
-    //window.location.href = window.location.pathname + "?txtIdClient=" + IdClient;
+    document.getElementById("modalClient").style.display = "none";
 }
 
 //SELECTIONNER CLIENT GOLD
 function selectionnerClientGold(Nom, rep_client, Numero, IdClient, SoldeClient){
+
 
     let typeOperation = document.getElementById("type_operation").value;
 
@@ -137,6 +213,337 @@ function selectionnerClientGold(Nom, rep_client, Numero, IdClient, SoldeClient){
     // Ici tu peux appeler une fonction AJAX si tu veux charger les opérations
     // chargerOperationsClient(IdClient);
 }
+
+
+// SELECTIONNER CLIENT GOLD ENGAGEMENT ACHAT
+// SELECTIONNER CLIENT GOLD ENGAGEMENT ACHAT
+function selectionnerClientGoldEngagement(Nom, rep_client, Numero, IdClient, SoldeClient) {
+
+    // REMPLIR LES CHAMPS
+    document.getElementById("nom_client").value = Nom;
+    document.getElementById("rep_client").value = rep_client;
+    document.getElementById("numero_compte").value = Numero;
+    document.getElementById("txtIdClient").value = IdClient;
+    document.getElementById("txtSoldeClient").value = SoldeClient;
+
+    chargerDernierRegiment(IdClient);
+
+    // FERMER LE MODAL
+    const modal = document.getElementById("modalClientEngagementAchat");
+
+    if (modal) {
+        modal.style.display = "none";
+        modal.style.visibility = "hidden";
+        modal.classList.remove("active");
+    }
+
+    // MODIFIER L'URL SANS RECHARGER
+    let nouvelleUrl = window.location.pathname +
+        "?txtIdClient=" + encodeURIComponent(IdClient);
+
+    history.pushState(null, "", nouvelleUrl);
+
+    // CHARGER LES OPERATIONS DU CLIENT
+    chargerOperationsClientEngagementAchat(IdClient);
+
+    
+
+    console.log("ID Client :", IdClient);
+}
+
+//--------------ENGAGEMENT VENTE-------------------------///
+function selectionnerClientGoldEngagementVente(Nom, rep_client, Numero, IdClient, SoldeClient) {
+
+    // REMPLIR LES CHAMPS
+    document.getElementById("nom_client").value = Nom;
+    document.getElementById("rep_client").value = rep_client;
+    document.getElementById("numero_compte").value = Numero;
+    document.getElementById("txtIdClient").value = IdClient;
+    document.getElementById("txtSoldeClient").value = SoldeClient;
+
+    chargerDernierRegiment(IdClient);
+
+    // FERMER LE MODAL
+    const modal = document.getElementById("modalClientEngagementVente");
+
+    if (modal) {
+        modal.style.display = "none";
+        modal.style.visibility = "hidden";
+        modal.classList.remove("active");
+    }
+
+    // MODIFIER L'URL SANS RECHARGER
+    let nouvelleUrl = window.location.pathname +
+        "?txtIdClient=" + encodeURIComponent(IdClient);
+
+    history.pushState(null, "", nouvelleUrl);
+
+    // CHARGER LES OPERATIONS DU CLIENT
+    chargerOperationsClientEngagementVente(IdClient);
+
+    
+
+    console.log("ID Client :", IdClient);
+}
+
+
+function chargerOperationsClientEngagementAchat(IdClient) {
+
+    fetch("../functions/charger_operations_engagement_achat.php", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: "txtIdClient=" + encodeURIComponent(IdClient)
+    })
+
+    .then(response => response.json())
+
+    .then(data => {
+
+        console.log("Opérations du client :", data);
+
+        const tbody = document.getElementById("tableEngagementAchat");
+
+        if (!tbody) {
+            console.error("Tableau tableEngagementAchat introuvable.");
+            return;
+        }
+
+        // VIDER LE TABLEAU
+        tbody.innerHTML = "";
+
+        if (data.success) {
+
+            if (data.operations.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6">Aucune opération trouvée.</td>
+                    </tr>
+                `;
+                return;
+            }
+
+            // PARCOURIR LES OPERATIONS
+            data.operations.forEach(operation => {
+
+                console.log("Opération reçue :", operation);
+
+                const ligne = document.createElement("tr");
+
+                ligne.style.cursor = "pointer";
+
+                ligne.innerHTML = `
+                <td>${Number(operation.Base ?? 0).toLocaleString('fr-FR')}</td>
+                <td>${operation.PoidsAir ?? ''}</td>
+                <td>${operation.PoidsEau ?? ''}</td>
+                <td>${operation.Densite ?? ''}</td>
+                <td>${operation.Carat ?? ''}</td>
+                <td>${Number(operation.Montant ?? 0).toLocaleString('fr-FR')}</td>
+            `;
+               // CLIQUER SUR UNE LIGNE
+ligne.addEventListener("click", function () {
+
+    // RETIRER L'ANCIENNE SELECTION
+    tbody.querySelectorAll("tr").forEach(tr => {
+        tr.classList.remove("ligne-selectionnee");
+    });
+
+    // SELECTIONNER LA LIGNE
+    ligne.classList.add("ligne-selectionnee");
+
+   console.log("PROPRIETES :", JSON.stringify(operation, null, 2));
+
+    // RECUPERER L'ID DE L'OPERATION
+    document.getElementById("id_operation").value = operation.Id;
+
+    console.log("ID de l'opération sélectionnée :", operation.Id);
+
+    // REMPLIR LES INPUTS BAMAKO
+    document.getElementById("base_bamako").value =
+        Number(operation.Base ?? 0).toLocaleString('fr-FR');
+
+    document.getElementById("poids_air_bamako").value =
+        operation.PoidsAir ?? '';
+
+    document.getElementById("poids_eau_bamako").value =
+        operation.PoidsEau ?? '';
+
+    document.getElementById("densite_bamako").value =
+        operation.Densite ?? '';
+
+    document.getElementById("carat_bamako").value =
+        operation.Carat ?? '';
+
+    document.getElementById("montant_bamako").value =
+        Number(operation.Montant ?? 0).toLocaleString('fr-FR');
+
+    // REMPLIR LES INPUTS DUBAI INITIALEMENT
+    document.getElementById("base_dubai").value =
+        Number(operation.Base ?? 0).toLocaleString('fr-FR');
+
+    document.getElementById("poids_eau_dubai").value =
+        operation.PoidsEau ?? '';
+
+    document.getElementById("densite_dubai").value =
+        operation.Densite ?? '';
+
+   // document.getElementById("carat_dubai").value =
+    //    operation.Carat ?? '';
+
+    // CALCULER LA DIFFERENCE
+    calculerDifferenceMontant();
+
+    console.log("Opération sélectionnée :", operation);
+
+});
+
+                tbody.appendChild(ligne);
+
+            });
+
+        } else {
+
+            console.error("Erreur PHP :", data.message);
+
+        }
+
+    })
+
+    .catch(error => {
+        console.error("Erreur chargement opérations :", error);
+    });
+}
+
+//----------CHARGER OPERATION CLIENT ENGAGEMENT VENTE-------//
+function chargerOperationsClientEngagementVente(IdClient) {
+
+    fetch("../functions/charger_operations_engagement_vente.php", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: "txtIdClient=" + encodeURIComponent(IdClient)
+    })
+
+    .then(response => response.json())
+
+    .then(data => {
+
+        console.log("Opérations du client :", data);
+
+        const tbody = document.getElementById("tableEngagementVente");
+
+        if (!tbody) {
+            console.error("Tableau tableEngagementAchat introuvable.");
+            return;
+        }
+
+        // VIDER LE TABLEAU
+        tbody.innerHTML = "";
+
+        if (data.success) {
+
+            if (data.operations.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6">Aucune opération trouvée.</td>
+                    </tr>
+                `;
+                return;
+            }
+
+            // PARCOURIR LES OPERATIONS
+            data.operations.forEach(operation => {
+
+                console.log("Opération reçue :", operation);
+
+                const ligne = document.createElement("tr");
+
+                ligne.style.cursor = "pointer";
+
+                ligne.innerHTML = `
+                <td>${Number(operation.Base ?? 0).toLocaleString('fr-FR')}</td>
+                <td>${operation.PoidsAir ?? ''}</td>
+                <td>${operation.PoidsEau ?? ''}</td>
+                <td>${operation.Densite ?? ''}</td>
+                <td>${operation.Carat ?? ''}</td>
+                <td>${Number(operation.Montant ?? 0).toLocaleString('fr-FR')}</td>
+            `;
+               // CLIQUER SUR UNE LIGNE
+ligne.addEventListener("click", function () {
+
+    // RETIRER L'ANCIENNE SELECTION
+    tbody.querySelectorAll("tr").forEach(tr => {
+        tr.classList.remove("ligne-selectionnee");
+    });
+
+    // SELECTIONNER LA LIGNE
+    ligne.classList.add("ligne-selectionnee");
+
+   console.log("PROPRIETES :", JSON.stringify(operation, null, 2));
+
+    // RECUPERER L'ID DE L'OPERATION
+    document.getElementById("id_operation").value = operation.Id;
+
+    console.log("ID de l'opération sélectionnée :", operation.Id);
+
+    // REMPLIR LES INPUTS BAMAKO
+    document.getElementById("base_bamako").value =
+        Number(operation.Base ?? 0).toLocaleString('fr-FR');
+
+    document.getElementById("poids_air_bamako").value =
+        operation.PoidsAir ?? '';
+
+    document.getElementById("poids_eau_bamako").value =
+        operation.PoidsEau ?? '';
+
+    document.getElementById("densite_bamako").value =
+        operation.Densite ?? '';
+
+    document.getElementById("carat_bamako").value =
+        operation.Carat ?? '';
+
+    document.getElementById("montant_bamako").value =
+        Number(operation.Montant ?? 0).toLocaleString('fr-FR');
+
+    // REMPLIR LES INPUTS DUBAI INITIALEMENT
+    document.getElementById("base_dubai").value =
+        Number(operation.Base ?? 0).toLocaleString('fr-FR');
+
+    document.getElementById("poids_eau_dubai").value =
+        operation.PoidsEau ?? '';
+
+    document.getElementById("densite_dubai").value =
+        operation.Densite ?? '';
+
+   // document.getElementById("carat_dubai").value =
+    //    operation.Carat ?? '';
+
+    // CALCULER LA DIFFERENCE
+    calculerDifferenceMontant();
+
+    console.log("Opération sélectionnée :", operation);
+
+});
+
+                tbody.appendChild(ligne);
+
+            });
+
+        } else {
+
+            console.error("Erreur PHP :", data.message);
+
+        }
+
+    })
+
+    .catch(error => {
+        console.error("Erreur chargement opérations :", error);
+    });
+}
+
 
 //----------SEPARATEUR DE MILLIER A LA SAISIE DE MONTANT 
 document.addEventListener('DOMContentLoaded', function () {
@@ -330,28 +737,59 @@ function filtrerClient() {
 // SELECTION CLIENT POUR ACHAT DE DEVISE
 // ======================================================
 
-function selectionnerClientDevise(Compte, Nom, IdClient, Solde) {
+async function selectionnerClientDevise(Compte, Nom, IdClient, Solde) {
 
-    console.log("=== SELECTION CLIENT DEVISE ===");
+    console.log("CLIC CLIENT DÉTECTÉ");
+    console.log({ Compte, Nom, IdClient, Solde });
 
-    document.getElementById("txtCompte").value = Compte;
-    document.getElementById("txtNomComplet").value = Nom;
-    document.getElementById("txtRepClient").value = Nom;
-    document.getElementById("txtIdClient").value = IdClient;
-    document.getElementById("txtSolde").value = Solde;
+    try {
 
-    document.getElementById("modalClient").style.display = "none";
+        // Vérifier le chargement du régiment
+        console.log("Chargement du régiment...");
 
-    console.log("Client sélectionné :", Nom);
-    console.log("ID :", IdClient);
-    console.log("Compte :", Compte);
+        const numero = await chargerDernierRegimentDevise(IdClient);
 
-    setTimeout(function () {
-        console.log("Après 3 secondes :");
-        console.log("Nom :", document.getElementById("txtNomComplet")?.value);
-        console.log("Compte :", document.getElementById("txtCompte")?.value);
-        console.log("ID :", document.getElementById("txtIdClient")?.value);
-    }, 3000);
+        console.log("Numéro reçu :", numero);
+
+        if (!numero) {
+            console.error("Aucun numéro de régiment reçu.");
+            return;
+        }
+
+        // Vérifier les champs HTML
+        const champs = [
+            "txtRegiment",
+            "txtCompte",
+            "txtNomComplet",
+            "txtRepClient",
+            "txtIdClient",
+            "txtSolde"
+        ];
+
+        for (const id of champs) {
+            if (!document.getElementById(id)) {
+                console.error("Champ HTML introuvable :", id);
+                return;
+            }
+        }
+
+        // Remplir les champs
+        document.getElementById("txtRegiment").value = numero;
+        document.getElementById("txtCompte").value = Compte;
+        document.getElementById("txtNomComplet").value = Nom;
+        document.getElementById("txtRepClient").value = Nom;
+        document.getElementById("txtIdClient").value = IdClient;
+        document.getElementById("txtSolde").value = Solde;
+
+        document.getElementById("modalClient").style.display = "none";
+
+        console.log("Client sélectionné avec succès.");
+
+    } catch (erreur) {
+
+        console.error("ERREUR SÉLECTION CLIENT :", erreur);
+
+    }
 }
 /// FOCUS SUR INPUT MONTANT DOLLARS
 document.addEventListener("DOMContentLoaded", function () {
@@ -464,14 +902,19 @@ document.addEventListener('DOMContentLoaded', function () {
 
 
 
+
+
 async function active_input() {
 
     try {
 
-        const response = await fetch("../functions/save_regiment.php", {
-            method: "POST",
-            cache: "no-store"
-        });
+        const response = await fetch(
+            "../functions/save_regiment.php",
+            {
+                method: "POST",
+                cache: "no-store"
+            }
+        );
 
         const texte = await response.text();
 
@@ -487,7 +930,7 @@ async function active_input() {
             throw new Error(data.message);
         }
 
-        // Afficher le numéro enregistré
+        // Afficher le nouveau numéro
         document.getElementById("rgmt").value = data.rgmt;
 
         // Activer les champs
@@ -498,13 +941,18 @@ async function active_input() {
 
         document.getElementById("base").focus();
 
+        console.log("Nouveau règlement créé :", data.rgmt);
+
     } catch (error) {
 
         console.error("Détail de l'erreur :", error);
+
         alert("Erreur : " + error.message);
 
     }
 }
+
+
 
 
 
@@ -597,6 +1045,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         .then(res => res.json())
         .then(data => {
+            
 
             console.log(data);
 
@@ -615,7 +1064,7 @@ document.addEventListener("DOMContentLoaded", function () {
             <td>${formatNombre(data.poids_air,2)}</td>
             <td>${formatNombre(data.poids_eau,2)}</td>
             <td>${formatNombre(data.densite,2)}</td>
-            <td>${formatNombre(data.carat,2)}</td>
+            <td>${Number(data.carat).toFixed(2).replace('.', ',')}</td>
             <td>${formatNombre(data.montant)}</td>
         </tr>
     `);
@@ -647,54 +1096,101 @@ document.addEventListener("DOMContentLoaded", function () {
 
     });
 
-});
+/** =====================================================
+ * MODIFIER OU SELECTIONNER UNE LIGNE DU TABLEAU TEMPORAIRE
+ * ===================================================== */
 
-//Modifier ou supprimer une ligne du tableau tempTransaction
-document.addEventListener("click", function (e) {
+document.addEventListener("click", async function (e) {
 
     let row = e.target.closest("#tableauTransaction tr");
 
     if (!row) return;
 
-    let id = row.getAttribute("data-id");
-
     let cells = row.querySelectorAll("td");
 
-    // 🔵 remplir inputs
-    document.getElementById("base").value = cells[0].innerText;
-    document.getElementById("poids_air").value = Number(cells[1].innerText.replace(",", ".")).toFixed(2);
-    document.getElementById("densite").value = Number(cells[3].innerText.replace(",", ".")).toFixed(2);
-    document.getElementById("carat").value = Number(cells[4].innerText.replace(",", ".")).toFixed(2);
-    document.getElementById("poids_eau").value = Number(cells[2].innerText.replace(",", ".")).toFixed(2);
-    document.getElementById("achat_gold_montant").value = cells[5].innerText;
+    if (cells.length < 6) return;
 
-    document.getElementById("base").focus();
+    // 1. Récupérer l'identifiant
+    let id = row.dataset.id;
 
-    // 🔴 SUPPRESSION EN BASE
-    fetch('../functions/delete_barre.php', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        body: 'id=' + encodeURIComponent(id)
-    })
-    .then(res => res.json())
-    .then(data => {
+    if (!id) {
+        console.error("Identifiant de l'opération introuvable.");
+        alert("Impossible de récupérer l'identifiant de cette opération.");
+        return;
+    }
 
-        if (data.success) {
+    // 2. Remplir les champs
+    document.getElementById("base").value =
+        cells[0].innerText.trim();
 
-            // 🔴 supprimer ligne tableau
-            row.remove();
-            //Modifier le total dans la table
-           // calculerTotaux();
-            document.getElementById('numero_barre').value=compterLignes();
-            console.log("✔ supprimé en base + interface");
+    document.getElementById("poids_air").value =
+        Number(cells[1].innerText.replace(",", ".")).toFixed(2);
 
-        } else {
-            alert("Erreur suppression en base");
+    document.getElementById("densite").value =
+        Number(cells[3].innerText.replace(",", ".")).toFixed(2);
+
+    document.getElementById("carat").value =
+        Number(cells[4].innerText.replace(",", ".")).toFixed(2);
+
+    document.getElementById("poids_eau").value =
+        Number(cells[2].innerText.replace(",", ".")).toFixed(2);
+
+    document.getElementById("achat_gold_montant").value =
+        cells[5].innerText.trim();
+
+    // 3. Activer les champs
+    activerChampsTransaction();
+
+    // 4. Supprimer de la base temporaire
+    try {
+
+        let response = await fetch("../functions/delete_barre.php", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: "id=" + encodeURIComponent(id)
+        });
+
+        let resultat = await response.json();
+
+        if (!response.ok || !resultat.success) {
+            throw new Error(resultat.message || "Suppression impossible.");
         }
 
-    });
+        // 5. Supprimer la ligne du tableau
+        row.remove();
+
+    // 6. Compter les lignes restantes
+let lignesRestantes = document.querySelectorAll(
+    "#tableauTransaction tbody tr[data-id]"
+).length;
+
+console.log("Opérations restantes :", lignesRestantes);
+
+// 7. Actualiser les totaux
+
+
+    getTotalPoids();
+
+
+
+// 8. Actualiser le compteur
+let nombre = compterLignes();
+
+console.log("Nouveau nombre de lignes :", nombre);
+
+        console.log("Nouveau nombre de lignes :", nombre);
+
+    } catch (erreur) {
+
+        console.error("Erreur de suppression :", erreur);
+
+        alert(
+            "Les champs sont renseignés, mais la suppression a échoué : " +
+            erreur.message
+        );
+    }
 
 });
 
@@ -707,9 +1203,28 @@ function activerChampsTransaction() {
 
     document.getElementById("base").focus();
 }
-// ======================================================
-// MODIFIER LE MOUVEMENT DES BARRES DU REGLEMENT EN COURS
-// ======================================================
+
+
+
+/** =====================================================
+ * ACTIVER LES CHAMPS DE TRANSACTION
+ * ===================================================== */
+
+function activerChampsTransaction() {
+
+    document.getElementById("base").disabled = false;
+    document.getElementById("poids_air").disabled = false;
+    document.getElementById("poids_eau").disabled = false;
+    document.getElementById("carat").disabled = false;
+
+    document.getElementById("base").focus();
+
+}
+});
+
+/** =====================================================
+ * MODIFIER LE MOUVEMENT DES BARRES DU REGLEMENT EN COURS
+ * ===================================================== */
 
 document.addEventListener("DOMContentLoaded", function () {
 
@@ -724,9 +1239,12 @@ document.addEventListener("DOMContentLoaded", function () {
         const rgmt = champRgmt.value.trim();
 
         if (!rgmt) {
-    console.log("Type choisi avant la création du règlement :", type_operation);
-    return;
-}
+            console.log(
+                "Type choisi avant la création du règlement :",
+                type_operation
+            );
+            return;
+        }
 
         if (!type_operation) {
             alert("Veuillez choisir un type d'opération.");
@@ -735,23 +1253,29 @@ document.addEventListener("DOMContentLoaded", function () {
 
         try {
 
-            const response = await fetch("../functions/modifier_mouvement_temp.php", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/x-www-form-urlencoded"
-                },
-                body: new URLSearchParams({
-                    rgmt: rgmt,
-                    type_operation: type_operation
-                })
-            });
+            const response = await fetch(
+                "../functions/modifier_mouvement_temp.php",
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/x-www-form-urlencoded"
+                    },
+                    body: new URLSearchParams({
+                        rgmt: rgmt,
+                        type_operation: type_operation
+                    })
+                }
+            );
 
             const data = await response.json();
 
             console.log("Réponse modification :", data);
 
             if (!response.ok || !data.success) {
-                alert(data.message || "Erreur lors de la modification.");
+                alert(
+                    data.message ||
+                    "Erreur lors de la modification."
+                );
                 return;
             }
 
@@ -762,15 +1286,16 @@ document.addEventListener("DOMContentLoaded", function () {
         } catch (error) {
 
             console.error("Erreur :", error);
-            alert("Impossible de modifier le type d'opération.");
+
+            alert(
+                "Impossible de modifier le type d'opération."
+            );
 
         }
 
     });
 
 });
-
-
 
 function toNumber(text) {
 
@@ -792,69 +1317,89 @@ async function getTotalPoids() {
         const response = await fetch("../functions/get_total_poids.php");
         const data = await response.json();
 
+        if (!response.ok || !data.success) {
+            throw new Error(data.message || "Erreur de calcul des totaux.");
+        }
+
         let DensiteGlobal = document.getElementById("densite_montant");
         let AirTotal = document.getElementById("poids_air_montant");
         let EauTotal = document.getElementById("poids_eau_montant");
         let CaratGlobal = document.getElementById("carat_montant");
         let moyenneBase = document.getElementById("base_montant");
         let MontantTotal = document.getElementById("somme_montant");
-        console.log(data);
 
-        if (data.success) {
+        console.log("Totaux reçus :", data);
 
-            document.getElementById("base_montant").value =
-                Number(data.moyenneBase).toLocaleString('fr-FR', {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2
-                });
-            
-            document.getElementById("somme_montant").value =
-                Number(data.totalMontant).toLocaleString('fr-FR', {
-                    minimumFractionDigits: 0,
-                    maximumFractionDigits: 0
-                });
+        // Vérifier si le tableau est vide
+        let totalAir = Number(data.totalPoidsAir) || 0;
+        let totalEau = Number(data.totalPoidsEau) || 0;
+        let totalMontant = Number(data.totalMontant) || 0;
 
-            AirTotal.value = Number(data.totalPoidsAir).toFixed(2);
-            EauTotal.value = Number(data.totalPoidsEau).toFixed(2);
-          //  MontantTotal =   Number(data.TotalMontant).toFixed(2);
+        if (totalAir === 0 && totalEau === 0 && totalMontant === 0) {
 
-            if (Number(EauTotal.value) > 0) {
+            moyenneBase.value = "";
+            AirTotal.value = "";
+            EauTotal.value = "";
+            DensiteGlobal.value = "";
+            CaratGlobal.value = "";
+            MontantTotal.value = "";
 
-                let densiteReelleTotal =
-                    Number(AirTotal.value) / Number(EauTotal.value);
+            console.log("Tableau vide : tous les totaux sont vidés.");
 
+            return;
+        }
 
-                // Troncature sans arrondi
-                let densite =
-                    Math.trunc(densiteReelleTotal * 100) / 100;
+        // Moyenne de la base
+        moyenneBase.value = Number(data.moyenneBase).toLocaleString('fr-FR', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
 
+        // Totaux des poids
+        AirTotal.value = totalAir.toFixed(2);
+        EauTotal.value = totalEau.toFixed(2);
 
-                DensiteGlobal.value = densite.toFixed(2);
+        // Montant total
+        MontantTotal.value = totalMontant.toLocaleString('fr-FR', {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 0
+        });
 
+        // Calcul densité globale
+        if (totalEau > 0) {
 
-                // Calcul carat
-                const responseCarat = await fetch(
-                    '../functions/get_carat_global.php',
-                    {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded'
-                        },
-                       body: 'txt_densite_montant=' + encodeURIComponent(densite)
-                    }
-                );
+            let densiteReelleTotal = totalAir / totalEau;
 
+            let densite = Math.floor(
+                (densiteReelleTotal + Number.EPSILON) * 100
+            ) / 100;
 
-                const carat = await responseCarat.text();
+            DensiteGlobal.value = densite.toFixed(2);
 
-                CaratGlobal.value = carat;
+            // Recherche du carat global
+            const responseCarat = await fetch(
+                '../functions/get_carat_global.php',
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    body: 'txt_densite_montant=' + encodeURIComponent(densite)
+                }
+            );
 
-                
+            if (!responseCarat.ok) {
+                throw new Error("Erreur lors de la recherche du carat.");
             }
+
+            const carat = await responseCarat.text();
+
+            CaratGlobal.value = carat.trim();
 
         } else {
 
-            alert(data.message);
+            DensiteGlobal.value = "";
+            CaratGlobal.value = "";
 
         }
 
@@ -869,7 +1414,15 @@ function compterLignes() {
 
     let rows = document.querySelectorAll("#tableauTransaction tr");
 
-    let nombre = rows.length;
+    let nombre = 0;
+
+    rows.forEach(function(row) {
+        if (row.querySelectorAll("td").length >= 6) {
+            nombre++;
+        }
+    });
+
+    document.getElementById("numero_barre").value = nombre;
 
     console.log("Nombre de lignes :", nombre);
 
@@ -1134,262 +1687,583 @@ function ouvrirModalBrouillon(){
 
 }
 
+function ouvrirModalBrouillonVente(){
+
+    document.getElementById("modalBrouillon").style.display = "block";
+
+}
+
 function fermerModalBrouillon(){
 
     document.getElementById("modalBrouillon").style.display = "none";
 }
 
 
-/**-------TRANSFERT DANS TABLE BROUILLON ACHAT + REGIMENT----------- */
+
+/**------- TRANSFERT DANS TABLE BROUILLON ACHAT + REGIMENT ----------- */
+
 document.addEventListener("DOMContentLoaded", function () {
 
-    let btn = document.getElementById("btn_valide_achat");
+    const btn = document.getElementById("btn_valide_achat");
 
     if (!btn) {
         return;
     }
-      btn.addEventListener("click", function (e) {
 
-    e.preventDefault();
+    btn.addEventListener("click", function (e) {
 
-    /** -------------------------
-     * 1. transaction_or
-     * ------------------------- */
-    let xhr1 = new XMLHttpRequest();
+        e.preventDefault();
 
-    xhr1.open("POST", "../functions/transfert_table_transaction_totale_or.php", true);
+        if (btn.disabled) {
+            return;
+        }
 
-    xhr1.setRequestHeader(
-        "Content-Type",
-        "application/x-www-form-urlencoded"
-    );
+        btn.disabled = true;
 
-    xhr1.onload = function () {
+        // --------------------------------------------------
+        // 1. LECTURE DE LA REPONSE JSON
+        // --------------------------------------------------
 
-        console.log("STEP 1:", this.responseText);
+        function lireReponse(xhr) {
 
-        let rep1 = JSON.parse(this.responseText);
+            try {
 
-        if (rep1.success) {
+                let texte = xhr.responseText
+                    .replace(/^\uFEFF/, "")
+                    .trim();
 
-            /** -------------------------
-             * 2. brouillon
-             * ------------------------- */
-            let xhr2 = new XMLHttpRequest();
+                let debut = texte.indexOf("{");
+                let fin = texte.lastIndexOf("}");
 
-            xhr2.open("POST", "../functions/transfert_brouillon_ahat.php", true);
+                if (debut === -1 || fin === -1 || fin < debut) {
+                    throw new Error("Réponse JSON introuvable.");
+                }
 
-            xhr2.setRequestHeader(
-                "Content-Type",
-                "application/x-www-form-urlencoded"
-            );
-
-            xhr2.onload = function () {
-
-                console.log("STEP 2:", this.responseText);
-
-                let rep2 = JSON.parse(this.responseText);
-
-                if (rep2.success) {
-
-                alert("Transfert effectué");
-
-                // Récupérer le numéro de régiment
-                let rgmt = document.getElementById("rgmt").value;
-
-                // Ouvrir la facture
-                window.open(
-                    "../pdf/facture_a_gold.php?rgmt=" + encodeURIComponent(rgmt),
-                    "_blank"
+                let reponse = JSON.parse(
+                    texte.substring(debut, fin + 1)
                 );
 
-                    /** ------------------------
-                     * RESET UI
-                     * ------------------------ */
+                console.log("Réponse transfert :", reponse);
 
-                    document.getElementById("tableauTransaction").innerHTML = "";
+                return reponse;
 
-                    document.getElementById("txtIdClient").value = "";
-                    document.getElementById("txt_prix_unitaire").value = "";
-                    document.getElementById("nom_client").value = "";
-                    document.getElementById("rep_client").value = "";
+            } catch (erreur) {
 
-                    let rgmtInput = document.getElementById("rgmt");
-                    let valeur = parseInt(rgmtInput.value || 0) + 1;
-                    rgmtInput.value = String(valeur).padStart(4, "0");
+                console.error(
+                    "Réponse PHP invalide :",
+                    xhr.responseText,
+                    erreur
+                );
 
-                    document.getElementById("numero_compte").value = "";
-                    document.getElementById("type_operation").value = "Choisir";
-                    document.getElementById("numero_barre").value = "0";
-                    document.getElementById("solde_client").value = "0";
+                alert(
+                    "La réponse du serveur est invalide. " +
+                    "Vérifie la console et la base de données. " +
+                    "Ne relance pas immédiatement le transfert."
+                );
 
-                    document.getElementById("base").value = "";
-                    document.getElementById("poids_air").value = "";
-                    document.getElementById("poids_eau").value = "";
-                    document.getElementById("densite").value = "";
-                    document.getElementById("carat").value = "";
-                    document.getElementById("achat_gold_montant").value = "";
-
-                    document.getElementById("base_montant").value = "";
-                    document.getElementById("poids_air_montant").value = "";
-                    document.getElementById("poids_eau_montant").value = "";
-                    document.getElementById("densite_montant").value = "";
-                    document.getElementById("carat_montant").value = "";
-                    document.getElementById("somme_montant").value = "";
-                    
-                    rechargerBrouillon();
-                    ouvrirModalBrouillon();
-
-                } else {
-                    alert(rep2.message);
-                }
-            };
-
-            xhr2.send();
-
-        } else {
-            alert(rep1.message);
+                return null;
+            }
         }
-    };
 
-    xhr1.send();
+        // --------------------------------------------------
+        // 2. RECUPERATION DES SIX VALEURS
+        // --------------------------------------------------
+
+        const baseMontant =
+            document.getElementById("base_montant").value;
+
+        const poidsAirMontant =
+            document.getElementById("poids_air_montant").value;
+
+        const poidsEauMontant =
+            document.getElementById("poids_eau_montant").value;
+
+        const densiteMontant =
+            document.getElementById("densite_montant").value;
+
+        const caratMontant =
+            document.getElementById("carat_montant").value;
+
+        const sommeMontant =
+            document.getElementById("somme_montant").value;
+
+        console.log("Valeurs globales envoyées :", {
+            baseMontant,
+            poidsAirMontant,
+            poidsEauMontant,
+            densiteMontant,
+            caratMontant,
+            sommeMontant
+        });
+
+        // --------------------------------------------------
+        // 3. PREPARATION DES DONNEES POST
+        // --------------------------------------------------
+
+        const donnees = new URLSearchParams();
+
+        donnees.append("base_montant", baseMontant);
+        donnees.append("poids_air_montant", poidsAirMontant);
+        donnees.append("poids_eau_montant", poidsEauMontant);
+        donnees.append("densite_montant", densiteMontant);
+        donnees.append("carat_montant", caratMontant);
+        donnees.append("somme_montant", sommeMontant);
+
+        // --------------------------------------------------
+        // 4. ENVOI AU SERVEUR
+        // --------------------------------------------------
+
+        const xhr = new XMLHttpRequest();
+
+        xhr.open(
+            "POST",
+            "../functions/transfert_brouillon_ahat.php",
+            true
+        );
+
+        xhr.setRequestHeader(
+            "Content-Type",
+            "application/x-www-form-urlencoded"
+        );
+
+        xhr.onload = function () {
+
+            const reponse = lireReponse(xhr);
+
+            // Réponse invalide
+            if (!reponse) {
+                btn.disabled = true;
+                return;
+            }
+
+            // --------------------------------------------------
+            // 5. VERIFIER LE RESULTAT
+            // --------------------------------------------------
+
+            if (!reponse.success) {
+
+                alert(
+                    "Échec du transfert : " +
+                    (reponse.message || "Erreur inconnue.")
+                );
+
+                btn.disabled = false;
+                return;
+            }
+
+            // --------------------------------------------------
+            // 6. RECUPERER LE REGLEMENT CONFIRME PAR PHP
+            // --------------------------------------------------
+
+            const rgmt = reponse.rgmt;
+
+            if (!rgmt) {
+
+                alert(
+                    "Transfert enregistré, mais le numéro de règlement " +
+                    "n'a pas été reçu. Vérifie la facture avant de continuer."
+                );
+
+                btn.disabled = true;
+                return;
+            }
+
+            console.log("Mode :", reponse.mode);
+            console.log("Règlement :", rgmt);
+            console.log("Nombre d'opérations :", reponse.nombre_operations);
+
+            // --------------------------------------------------
+            // 7. MESSAGE DE SUCCES
+            // --------------------------------------------------
+
+            if (reponse.mode === "modification") {
+
+                alert("Modification enregistrée avec succès.");
+
+            } else {
+
+                alert("Nouvel achat enregistré avec succès.");
+
+            }
+
+            // --------------------------------------------------
+            // 8. GENERATION DE LA FACTURE PDF
+            // --------------------------------------------------
+
+            window.open(
+                "../pdf/facture_a_gold.php?rgmt=" +
+                encodeURIComponent(rgmt),
+                "_blank"
+            );
+
+            // --------------------------------------------------
+            // 9. VIDER LE TABLEAU DES OPERATIONS
+            // --------------------------------------------------
+
+            document.getElementById("tableauTransaction").innerHTML = "";
+
+            // --------------------------------------------------
+            // 10. REMISE A ZERO DES INFORMATIONS CLIENT
+            // --------------------------------------------------
+
+            document.getElementById("txtIdClient").value = "";
+            document.getElementById("txt_prix_unitaire").value = "";
+            document.getElementById("nom_client").value = "";
+            document.getElementById("rep_client").value = "";
+
+            document.getElementById("numero_compte").value = "";
+            document.getElementById("type_operation").value = "Choisir";
+            document.getElementById("numero_barre").value = "0";
+            document.getElementById("solde_client").value = "0";
+
+            
+
+            // --------------------------------------------------
+            // 12. REMISE A ZERO DES INFORMATIONS OR
+            // --------------------------------------------------
+
+            document.getElementById("base").value = "";
+            document.getElementById("poids_air").value = "";
+            document.getElementById("poids_eau").value = "";
+            document.getElementById("densite").value = "";
+            document.getElementById("carat").value = "";
+            document.getElementById("achat_gold_montant").value = "";
+
+            // --------------------------------------------------
+            // 13. REMISE A ZERO DES SIX MONTANTS
+            // --------------------------------------------------
+
+            document.getElementById("base_montant").value = "";
+            document.getElementById("poids_air_montant").value = "";
+            document.getElementById("poids_eau_montant").value = "";
+            document.getElementById("densite_montant").value = "";
+            document.getElementById("carat_montant").value = "";
+            document.getElementById("somme_montant").value = "";
+
+            // --------------------------------------------------
+            // 14. RECHARGER LES BROUILLONS
+            // --------------------------------------------------
+
+            rechargerBrouillon();
+
+            ouvrirModalBrouillon();
+
+            // --------------------------------------------------
+            // 15. REACTIVER LE BOUTON
+            // --------------------------------------------------
+
+            btn.disabled = false;
+
+        };
+
+        // --------------------------------------------------
+        // 16. ERREUR SERVEUR / RESEAU
+        // --------------------------------------------------
+
+        xhr.onerror = function () {
+
+            alert(
+                "Erreur réseau pendant le transfert. " +
+                "Le résultat de l'enregistrement est incertain. " +
+                "Vérifie les tables avant de recommencer."
+            );
+
+            btn.disabled = true;
+
+        };
+
+        // Envoi des six valeurs au PHP
+        xhr.send(donnees.toString());
+
+    });
 
 });
 
-});
 
+
+
+
+
+/**------- TRANSFERT COMPLET VENTE D'OR -------*/
 
 /**-------TRANSFERT DANS TABLE BROUILLON VENTE + REGIMENT----------- */
+
 document.addEventListener("DOMContentLoaded", function () {
 
-    let btn = document.getElementById("btn_valide_vente");
+    const btn = document.getElementById("btn_valide_vente");
 
     if (!btn) {
         return;
     }
-      btn.addEventListener("click", function (e) {
 
-    e.preventDefault();
+    btn.addEventListener("click", function (e) {
 
-    /** -------------------------
-     * 1. transaction_or
-     * ------------------------- */
-    let xhr1 = new XMLHttpRequest();
+        e.preventDefault();
 
-    xhr1.open("POST", "../functions/transfert_table_transaction_totale_or_vente.php", true);
+        if (btn.disabled) {
+            return;
+        }
 
-    xhr1.setRequestHeader(
-        "Content-Type",
-        "application/x-www-form-urlencoded"
-    );
+        btn.disabled = true;
 
-    xhr1.onload = function () {
+        // --------------------------------------------------
+        // 1. LECTURE DE LA REPONSE JSON
+        // --------------------------------------------------
 
-        console.log("STEP 1:", this.responseText);
+        function lireReponse(xhr) {
 
-        let rep1 = JSON.parse(this.responseText);
+            try {
 
-        if (rep1.success) {
+                let texte = xhr.responseText
+                    .replace(/^\uFEFF/, "")
+                    .trim();
 
-            /** -------------------------
-             * 2. brouillon
-             * ------------------------- */
-            let xhr2 = new XMLHttpRequest();
+                let debut = texte.indexOf("{");
+                let fin = texte.lastIndexOf("}");
 
-            xhr2.open("POST", "../functions/transfert_brouillon_vente.php", true);
+                if (debut === -1 || fin === -1 || fin < debut) {
+                    throw new Error("Réponse JSON introuvable.");
+                }
 
-            xhr2.setRequestHeader(
-                "Content-Type",
-                "application/x-www-form-urlencoded"
+                let reponse = JSON.parse(
+                    texte.substring(debut, fin + 1)
+                );
+
+                console.log("Réponse transfert :", reponse);
+
+                return reponse;
+
+            } catch (erreur) {
+
+                console.error(
+                    "Réponse PHP invalide :",
+                    xhr.responseText,
+                    erreur
+                );
+
+                alert(
+                    "La réponse du serveur est invalide. " +
+                    "Vérifie la console et la base de données. " +
+                    "Ne relance pas immédiatement le transfert."
+                );
+
+                return null;
+            }
+        }
+
+        // --------------------------------------------------
+        // 2. RECUPERATION DES SIX VALEURS
+        // --------------------------------------------------
+
+        const baseMontant =
+            document.getElementById("base_montant").value;
+
+        const poidsAirMontant =
+            document.getElementById("poids_air_montant").value;
+
+        const poidsEauMontant =
+            document.getElementById("poids_eau_montant").value;
+
+        const densiteMontant =
+            document.getElementById("densite_montant").value;
+
+        const caratMontant =
+            document.getElementById("carat_montant").value;
+
+        const sommeMontant =
+            document.getElementById("somme_montant").value;
+
+        console.log("Valeurs globales envoyées :", {
+            baseMontant,
+            poidsAirMontant,
+            poidsEauMontant,
+            densiteMontant,
+            caratMontant,
+            sommeMontant
+        });
+
+        // --------------------------------------------------
+        // 3. PREPARATION DES DONNEES POST
+        // --------------------------------------------------
+
+        const donnees = new URLSearchParams();
+
+        donnees.append("base_montant", baseMontant);
+        donnees.append("poids_air_montant", poidsAirMontant);
+        donnees.append("poids_eau_montant", poidsEauMontant);
+        donnees.append("densite_montant", densiteMontant);
+        donnees.append("carat_montant", caratMontant);
+        donnees.append("somme_montant", sommeMontant);
+
+        // --------------------------------------------------
+        // 4. ENVOI AU SERVEUR
+        // --------------------------------------------------
+
+        const xhr = new XMLHttpRequest();
+
+        xhr.open(
+            "POST",
+            "../functions/transfert_brouillon_vente.php",
+            true
+        );
+
+        xhr.setRequestHeader(
+            "Content-Type",
+            "application/x-www-form-urlencoded"
+        );
+
+        xhr.onload = function () {
+
+            const reponse = lireReponse(xhr);
+
+            // Réponse invalide
+            if (!reponse) {
+                btn.disabled = true;
+                return;
+            }
+
+            // --------------------------------------------------
+            // 5. VERIFIER LE RESULTAT
+            // --------------------------------------------------
+
+            if (!reponse.success) {
+
+                alert(
+                    "Échec du transfert : " +
+                    (reponse.message || "Erreur inconnue.")
+                );
+
+                btn.disabled = false;
+                return;
+            }
+
+            // --------------------------------------------------
+            // 6. RECUPERER LE REGLEMENT CONFIRME PAR PHP
+            // --------------------------------------------------
+
+            const rgmt = reponse.rgmt;
+
+            if (!rgmt) {
+
+                alert(
+                    "Transfert enregistré, mais le numéro de règlement " +
+                    "n'a pas été reçu. Vérifie la facture avant de continuer."
+                );
+
+                btn.disabled = true;
+                return;
+            }
+
+            console.log("Mode :", reponse.mode);
+            console.log("Règlement :", rgmt);
+            console.log("Nombre d'opérations :", reponse.nombre_operations);
+
+            // --------------------------------------------------
+            // 7. MESSAGE DE SUCCES
+            // --------------------------------------------------
+
+            if (reponse.mode === "modification") {
+
+                alert("Modification enregistrée avec succès.");
+
+            } else {
+
+                alert("Nouvel achat enregistré avec succès.");
+
+            }
+
+            // --------------------------------------------------
+            // 8. GENERATION DE LA FACTURE PDF
+            // --------------------------------------------------
+
+            window.open(
+                "../pdf/facture_v_gold.php?rgmt=" +
+                encodeURIComponent(rgmt),
+                "_blank"
             );
 
-            xhr2.onload = function () {
+            // --------------------------------------------------
+            // 9. VIDER LE TABLEAU DES OPERATIONS
+            // --------------------------------------------------
 
-                console.log("STEP 2:", this.responseText);
+            document.getElementById("tableauTransaction").innerHTML = "";
 
-                let rep2 = JSON.parse(this.responseText);
+            // --------------------------------------------------
+            // 10. REMISE A ZERO DES INFORMATIONS CLIENT
+            // --------------------------------------------------
 
-                if (rep2.success) {
+            document.getElementById("txtIdClient").value = "";
+            document.getElementById("txt_prix_unitaire").value = "";
+            document.getElementById("nom_client").value = "";
+            document.getElementById("rep_client").value = "";
 
-                    alert("Transfert effectué");
+            document.getElementById("numero_compte").value = "";
+            document.getElementById("type_operation").value = "Choisir";
+            document.getElementById("numero_barre").value = "0";
+            document.getElementById("solde_client").value = "0";
 
-                    /** ------------------------
-                     *  REGIMENT
-                     * ------------------------ */
-                    let rgmt = document.getElementById("rgmt").value;
+            
 
-                    let xhr3 = new XMLHttpRequest();
+            // --------------------------------------------------
+            // 12. REMISE A ZERO DES INFORMATIONS OR
+            // --------------------------------------------------
 
-                    xhr3.open("POST", "../functions/save_regiment.php", true);
+            document.getElementById("base").value = "";
+            document.getElementById("poids_air").value = "";
+            document.getElementById("poids_eau").value = "";
+            document.getElementById("densite").value = "";
+            document.getElementById("carat").value = "";
+            document.getElementById("achat_gold_montant").value = "";
 
-                    xhr3.setRequestHeader(
-                        "Content-Type",
-                        "application/x-www-form-urlencoded"
-                    );
+            // --------------------------------------------------
+            // 13. REMISE A ZERO DES SIX MONTANTS
+            // --------------------------------------------------
 
-                    xhr3.send("txt_rgmt=" + encodeURIComponent(rgmt));
+            document.getElementById("base_montant").value = "";
+            document.getElementById("poids_air_montant").value = "";
+            document.getElementById("poids_eau_montant").value = "";
+            document.getElementById("densite_montant").value = "";
+            document.getElementById("carat_montant").value = "";
+            document.getElementById("somme_montant").value = "";
 
-                      // Ouvrir la facture
-                    window.open(
-                        "../pdf/facture_v_gold.php?rgmt=" + encodeURIComponent(rgmt),
-                        "_blank"
-                    );
+            // --------------------------------------------------
+            // 14. RECHARGER LES BROUILLONS
+            // --------------------------------------------------
 
-                    /** ------------------------
-                     * RESET UI
-                     * ------------------------ */
+            rechargerBrouillonVente();
 
-                    document.getElementById("tableauTransaction").innerHTML = "";
+            ouvrirModalBrouillon();
 
-                    document.getElementById("txtIdClient").value = "";
-                    document.getElementById("txt_prix_unitaire").value = "";
-                    document.getElementById("nom_client").value = "";
-                    document.getElementById("rep_client").value = "";
+            // --------------------------------------------------
+            // 15. REACTIVER LE BOUTON
+            // --------------------------------------------------
 
-                    let rgmtInput = document.getElementById("rgmt");
-                    let valeur = parseInt(rgmtInput.value || 0) + 1;
-                    rgmtInput.value = String(valeur).padStart(4, "0");
+            btn.disabled = false;
 
-                    document.getElementById("numero_compte").value = "";
-                    document.getElementById("type_operation").value = "Choisir";
-                    document.getElementById("numero_barre").value = "0";
-                    document.getElementById("solde_client").value = "0";
+        };
 
-                    document.getElementById("base").value = "";
-                    document.getElementById("poids_air").value = "";
-                    document.getElementById("poids_eau").value = "";
-                    document.getElementById("densite").value = "";
-                    document.getElementById("carat").value = "";
-                    document.getElementById("achat_gold_montant").value = "";
+        // --------------------------------------------------
+        // 16. ERREUR SERVEUR / RESEAU
+        // --------------------------------------------------
 
-                    document.getElementById("base_montant").value = "";
-                    document.getElementById("poids_air_montant").value = "";
-                    document.getElementById("poids_eau_montant").value = "";
-                    document.getElementById("densite_montant").value = "";
-                    document.getElementById("carat_montant").value = "";
-                    document.getElementById("somme_montant").value = "";
-                    
-                    rechargerBrouillonVente();
-                    ouvrirModalBrouillon();
+        xhr.onerror = function () {
 
-                } else {
-                    alert(rep2.message);
-                }
-            };
+            alert(
+                "Erreur réseau pendant le transfert. " +
+                "Le résultat de l'enregistrement est incertain. " +
+                "Vérifie les tables avant de recommencer."
+            );
 
-            xhr2.send();
+            btn.disabled = true;
 
-        } else {
-            alert(rep1.message);
-        }
-    };
+        };
 
-    xhr1.send();
+        // Envoi des six valeurs au PHP
+        xhr.send(donnees.toString());
+
+    });
 
 });
-
-});
-
 
 /** ============================================
  * MODIFICATION DU REPRESENTANT CLIENT
@@ -1452,6 +2326,43 @@ document.addEventListener("DOMContentLoaded", function () {
 document.addEventListener("DOMContentLoaded", function () {
 
     const btn = document.getElementById("btn_affiche_achat");
+
+    if (!btn) {
+        console.log("Bouton btn_affiche_achat introuvable.");
+        return;
+    }
+
+  
+btn.addEventListener("click", function () {
+
+    let rgmt = document.getElementById("rgmt").value.trim();
+    let rep_client = document.getElementById("rep_client").value.trim();
+    let nom_client = document.getElementById("nom_client").value.trim();
+    let numero_compte = document.getElementById("numero_compte").value.trim();
+    let type_operation = document.getElementById("type_operation").value.trim();
+    let user = document.getElementById("txtUser").value.trim();
+
+    console.log("Valeur de user :", user);
+
+    let url = "../pdf/facture_gold_view.php?" +
+        "rgmt=" + encodeURIComponent(rgmt) +
+        "&txtUser=" + encodeURIComponent(user) +
+        "&rep_client=" + encodeURIComponent(rep_client) +
+        "&nom_client=" + encodeURIComponent(nom_client) +
+        "&numero_compte=" + encodeURIComponent(numero_compte) +
+        "&type_operation=" + encodeURIComponent(type_operation);
+
+    console.log("URL générée :", url);
+
+    window.open(url, "_blank");
+
+});
+});
+
+// VISUALISATION DE LA FACTURE VENTE AVANT VALIDER 
+document.addEventListener("DOMContentLoaded", function () {
+
+    const btn = document.getElementById("btn_affiche_vente");
 
     if (!btn) {
         console.log("Bouton btn_affiche_achat introuvable.");
@@ -1560,12 +2471,34 @@ document.addEventListener("click", function (e) {
         .replace(',', '.')
 ) || 0;
 
+let PoidsEau = parseFloat(
+    cells[10].innerText
+        .replace(/\s/g, '')
+        .replace(',', '.')
+) || 0;
+
+
+let Carat = parseFloat(
+    cells[12].innerText
+        .replace(/\s/g, '')
+        .replace(',', '.')
+) || 0;
+
+
+let Densite = parseFloat(
+    cells[11].innerText
+        .replace(/\s/g, '')
+        .replace(',', '.')
+) || 0;
     document.getElementById("txt_Quantite").value = quantite;
+    document.getElementById("txt_PoidsEau").value = PoidsEau;
+      document.getElementById("txt_Densite").value = Densite;
+        document.getElementById("txt_Carat").value = Carat;
     document.getElementById("txt_Base").value = cells[6].innerText;
     document.getElementById("txt_Montant").value =cells[7].innerText;
     document.getElementById("txt_Mouvement").value = cells[8].innerText;
     document.getElementById("txt_Rgmt").value = cells[9].innerText;
-    document.getElementById("txt_User").value = cells[10].innerText;
+    document.getElementById("txt_User").value = cells[13].innerText;
    
     let Rgmt = cells[9].innerText;
     document.getElementById("txt_Rgmt").value = Rgmt;
@@ -1600,57 +2533,83 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
 
-        fetch("../functions/modification_brouillon.php", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/x-www-form-urlencoded"
-            },
-            body: "Rgmt=" + encodeURIComponent(Rgmt)
-        })
+        
+fetch("../functions/modification_brouillon.php", {
+    method: "POST",
+    headers: {
+        "Content-Type": "application/x-www-form-urlencoded"
+    },
+    body: "Rgmt=" + encodeURIComponent(Rgmt)
+})
 
-        .then(response => response.json())
+.then(async response => {
 
-        .then(data => {
+    const texte = await response.text();
 
-            if (data.success) {
+    console.log("STATUT HTTP :", response.status);
+    console.log("REPONSE PHP BRUTE :", texte);
 
-                document.getElementById("numero_compte").value = data.numero_compte;
-                document.getElementById("nom_client").value = data.client;
-                document.getElementById("rep_client").value = data.rep_client;
-                document.getElementById("rgmt").value = data.rgmt;
-                document.getElementById("type_operation").value = data.type_operation;
-                document.getElementById("solde_client").value = data.solde_client;
+    let data;
 
-                // Fermer les fenêtres
-                fermerModalValidation();
-                fermerModalBrouillon();
+    try {
+        data = JSON.parse(texte);
+    } catch (e) {
+        throw new Error(
+            "Réponse PHP invalide : " + texte
+        );
+    }
 
-                // Recharger les données
-                rechargerBrouillon();
-                chargerTableTemp();
+    if (!response.ok) {
+        throw new Error(
+            data.message || "Erreur HTTP " + response.status
+        );
+    }
 
-                // Activer les champs sans générer un nouveau Rgmt
-                document.getElementById("base").disabled = false;
-                document.getElementById("poids_air").disabled = false;
-                document.getElementById("poids_eau").disabled = false;
-                document.getElementById("carat").disabled = false;
+    return data;
+})
 
-                document.getElementById("base").focus();
+.then(data => {
 
-            } else {
+    console.log("DONNEES RECUES :", data);
 
-                alert(data.message);
+    if (data.success) {
 
-            }
+        document.getElementById("numero_compte").value = data.numero_compte;
+        document.getElementById("nom_client").value = data.client;
+        document.getElementById("rep_client").value = data.rep_client;
+        document.getElementById("rgmt").value = data.rgmt;
+        document.getElementById("type_operation").value = data.type_operation;
+        document.getElementById("solde_client").value = data.solde_client;
 
-        })
+        fermerModalValidation();
+        fermerModalBrouillon();
 
-        .catch(error => {
+        rechargerBrouillon();
+        chargerTableTemp();
+         getTotalPoids();
 
-            console.error(error);
-            alert("Erreur de communication avec le serveur.");
+        document.getElementById("base").disabled = false;
+        document.getElementById("poids_air").disabled = false;
+        document.getElementById("poids_eau").disabled = false;
+        document.getElementById("carat").disabled = false;
 
-        });
+        document.getElementById("base").focus();
+
+    } else {
+
+        alert(data.message || "Modification impossible.");
+
+    }
+
+})
+
+.catch(error => {
+
+    console.error("ERREUR MODIFICATION :", error);
+
+    alert("Erreur : " + error.message);
+
+});
 
     });
 
@@ -1917,20 +2876,18 @@ function recuperer_id_client($compteClient) {
     .catch(error => console.log(error));
 }
 
-//----Modification type_operation dans la base temptransactionor---///
+
+//---- Modification type_operation dans la base temptransactionor ---//
 
 document.addEventListener("DOMContentLoaded", function () {
 
-    // Récupérer le select
     const typeOperation = document.getElementById("type_operation");
 
-    // Vérifier qu'il existe
     if (!typeOperation) {
-        console.error("❌ Le champ #type_operation est introuvable.");
+        console.error("Le champ #type_operation est introuvable.");
         return;
     }
 
-    // Détecter le changement
     typeOperation.addEventListener("change", function () {
 
         let mouvement = this.value;
@@ -1951,11 +2908,22 @@ document.addEventListener("DOMContentLoaded", function () {
             return response.json();
         })
         .then(data => {
+
             console.log("Réponse PHP :", data);
 
-            if (!data.success) {
-                console.error(data.message);
+            // Si la table est vide, on arrête simplement le traitement
+            if (data.vide === true) {
+                console.log("Aucune transaction : aucune modification effectuée.");
+                return;
             }
+
+            if (!data.success) {
+                console.error("Erreur :", data.message);
+                return;
+            }
+
+            console.log("Mouvement mis à jour :", data.mouvement);
+
         })
         .catch(error => {
             console.error("Erreur AJAX :", error);
@@ -1964,6 +2932,8 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
 });
+
+
 
 //----Modification Representant client dans la base temptransactionor---///
 
@@ -2013,23 +2983,885 @@ document.addEventListener("DOMContentLoaded", function () {
 
 });
 
-/**--------SITUATION COMPTE----------- */
-function chargerTableCompte() {
+/*--------------------CHARGER LE DERNIER REGIMENT DEPOT ET RETRAIT ARGENT---------*/
+async function chargerDernierRegimentDepotRetrait(IdClient) {
 
-    let typeSolde = document.getElementById("type_solde_compte").value;
+    try {
+        const response = await fetch("../functions/charger_dernier_regiment_depot_retrait.php", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: "txtIdClient=" + encodeURIComponent(IdClient)
+        });
 
-    fetch("../functions/afficher_table_situation_compte.php?type_solde=" + encodeURIComponent(typeSolde))
-        .then(response => response.text())
-        .then(html => {
-            document.getElementById("tableauCompte").innerHTML = html;
-        })
-        .catch(error => console.error(error));
+        const data = await response.json();
+
+        if (data.success) {
+            console.log("Régiment récupéré :", data.numero);
+            return data.numero;
+        }
+
+        alert(data.message);
+        return null;
+
+    } catch (error) {
+        console.error("Erreur régiment :", error);
+        return null;
+    }
+}
+ /*-------DEVISE REGIMENT*****/
+async function chargerDernierRegimentDevise(IdClient) {
+
+    try {
+        const response = await fetch("../functions/charger_dernier_regiment_depot_retrait.php", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: "txtIdClient=" + encodeURIComponent(IdClient)
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            console.log("Régiment récupéré :", data.numero);
+            return data.numero;
+        }
+
+        alert(data.message);
+        return null;
+
+    } catch (error) {
+        console.error("Erreur régiment :", error);
+        return null;
+    }
+}
+
+/**-------------------------------------ENGAGEMENT--------------------------------------- */
+
+/**------------------recuperer le regiment pour Engagement------------------------------------- */
+function chargerDernierRegiment(IdClient) {
+
+    fetch("../functions/charger_dernier_regiment.php", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: "txtIdClient=" + encodeURIComponent(IdClient)
+    })
+    .then(response => response.json())
+    .then(data => {
+
+        if (data.success) {
+
+            document.getElementById("rgmt_engagement").value = data.numero;
+
+            console.log("Régiment attribué :", data.numero);
+
+        } else {
+            alert(data.message);
+        }
+
+    })
+    .catch(error => {
+        console.error("Erreur régiment :", error);
+    });
 }
 
 
+function calculerMontantDubai() {
+
+    // Récupération des valeurs
+    let base = parseFloat(
+        document.getElementById("base_dubai").value.replace(/\s/g, '').replace(',', '.')
+    ) || 0;
+
+    let carat = parseFloat(
+        document.getElementById("carat_dubai").value.replace(/\s/g, '').replace(',', '.')
+    ) || 0;
+
+    let poids = parseFloat(
+        document.getElementById("poids_air_dubai").value.replace(/\s/g, '').replace(',', '.')
+    ) || 0;
+
+    // Calcul
+    if (base > 0 && carat > 0 && poids > 0) {
+
+        let prixUnitaire = (base / 24) * carat;
+
+        let montant = Math.floor((prixUnitaire * poids) + 0.5);
+
+        document.getElementById("montant_dubai").value =
+            montant.toLocaleString('fr-FR');
+        
+            calculerDifferenceMontant();
+
+    } else {
+
+        document.getElementById("montant_dubai").value = '';
+
+    }
+}
+// DÉCLENCHEMENT AUTOMATIQUE DU CALCUL
+["base_dubai", "carat_dubai", "poids_air_dubai"].forEach(id => {
+
+    document.getElementById(id).addEventListener("input", calculerMontantDubai);
+    });
+
+// FONCTION CALCUL DE LA DIFFERENCE DUBAI ET BAMAKO
+
+function convertirEnNombre(valeur) {
+    return parseFloat(
+        String(valeur || '0')
+            .replace(/[\s\u00A0\u202F]/g, '')
+            .replace(',', '.')
+    ) || 0;
+}
+
+function calculerDifferenceMontant() {
+
+    let montantDubai = convertirEnNombre(
+        document.getElementById("montant_dubai").value
+    );
+
+    let montantBko = convertirEnNombre(
+        document.getElementById("montant_bamako").value
+    );
+
+    let difference = montantDubai - montantBko;
+
+    document.getElementById("difference_montant").value =
+        difference.toLocaleString('fr-FR');
+
+    console.log("Montant Dubai :", montantDubai);
+    console.log("Montant Bamako :", montantBko);
+    console.log("Différence :", difference);
+}
+//--------------VALIDATION ENGAGEMENT--------------------//
+
+function preparerValidationEngagement() {
+
+    const montantDubai = convertirEnNombre(
+        document.getElementById("montant_dubai").value
+    );
+
+    const montantBamako = convertirEnNombre(
+        document.getElementById("montant_bamako").value
+    );
+
+    const difference = convertirEnNombre(
+        document.getElementById("difference_montant").value
+    );
+
+    let mouvement = "";
+
+    if (montantDubai >= montantBamako) {
+        mouvement = "Depot";
+    } else {
+        mouvement = "Retrait";
+    }
+
+    console.log("Mouvement :", mouvement);
+    console.log("Montant à traiter :", difference);
+
+    return {
+        mouvement: mouvement,
+        montant: difference
+    };
+}
+
+function preparerValidationEngagementVente() {
+
+    const montantDubai = convertirEnNombre(
+        document.getElementById("montant_dubai").value
+    );
+
+    const montantBamako = convertirEnNombre(
+        document.getElementById("montant_bamako").value
+    );
+
+    const difference = convertirEnNombre(
+        document.getElementById("difference_montant").value
+    );
+
+    let mouvement = "";
+
+    if (montantDubai >= montantBamako) {
+        mouvement = "Depot";
+    } else {
+        mouvement = "Retrait";
+    }
+
+    console.log("Mouvement :", mouvement);
+    console.log("Montant à traiter :", difference);
+
+    return {
+        mouvement: mouvement,
+        montant: difference
+    };
+}
+
+//--------------VALIDATION ENGAGEMENT VENTE--------------------//
+
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const btnValider = document.getElementById("btn_valider_engagement_vente");
+
+    if (!btnValider) {
+        console.error("Bouton VALIDER introuvable !");
+        return;
+    }
+
+    btnValider.addEventListener("click", function () {
+
+        console.log("Clic sur VALIDER détecté.");
+
+        const IdClient = document.getElementById("txtIdClient").value;
+        const idOperation = document.getElementById("id_operation").value;
+
+        // VERIFICATION DU CLIENT
+        if (!IdClient) {
+            alert("Veuillez sélectionner un client.");
+            return;
+        }
+
+        // VERIFICATION DE L'OPERATION
+        if (!idOperation) {
+            alert("Veuillez sélectionner une opération dans le tableau.");
+            return;
+        }
+
+        // RECUPERATION DES 12 VALEURS
+        const donnees = new URLSearchParams();
+
+        donnees.append("txtIdClient", IdClient);
+        donnees.append("id_operation", idOperation);
+
+        // INFORMATIONS COMPLEMENTAIRES
+        donnees.append("txtUser", document.getElementById("txtUser").value);
+        donnees.append("txt_numero_compte", document.getElementById("numero_compte").value);
+        donnees.append("txt_nom_client", document.getElementById("nom_client").value);
+        donnees.append("txt_rep_client", document.getElementById("rep_client").value);
+        donnees.append("txt_rgmt", document.getElementById("rgmt_engagement").value);
+        donnees.append("txt_date", document.getElementById("date").value);
+        donnees.append("txt_prix_unitaire", document.getElementById("txt_prix_unitaire").value);
+
+        // BAMAKO
+        donnees.append("base_bamako", document.getElementById("base_bamako").value);
+        donnees.append("poids_air_bamako", document.getElementById("poids_air_bamako").value);
+        donnees.append("poids_eau_bamako", document.getElementById("poids_eau_bamako").value);
+        donnees.append("densite_bamako", document.getElementById("densite_bamako").value);
+        donnees.append("carat_bamako", document.getElementById("carat_bamako").value);
+        donnees.append("montant_bamako", document.getElementById("montant_bamako").value);
+
+        // DUBAI
+        donnees.append("base_dubai", document.getElementById("base_dubai").value);
+        donnees.append("poids_air_dubai", document.getElementById("poids_air_dubai").value);
+        donnees.append("poids_eau_dubai", document.getElementById("poids_eau_dubai").value);
+        donnees.append("densite_dubai", document.getElementById("densite_dubai").value);
+        donnees.append("carat_dubai", document.getElementById("carat_dubai").value);
+        donnees.append("montant_dubai", document.getElementById("montant_dubai").value);
+
+        // DIFFERENCE
+        donnees.append(
+            "difference_montant",
+            document.getElementById("difference_montant").value
+        );
+
+        // CONTROLE CONSOLE
+        console.log("ID client envoyé :", IdClient);
+        console.log("ID opération envoyé :", idOperation);
+        console.log("Données envoyées :", donnees.toString());
+
+        // OUVRIR UN NOUVEL ONGLET EN ATTENDANT LA VALIDATION
+        const fenetreFacture = window.open("about:blank", "_blank");
+
+
+
+        // ENVOI AU PHP
+        fetch("../functions/valider_solde_engagement_vente.php", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: donnees.toString()
+        })
+
+        .then(async response => {
+
+            const texte = await response.text();
+
+            console.log("Réponse brute du PHP :", texte);
+
+            try {
+                return JSON.parse(texte);
+            } catch (e) {
+                throw new Error("Le PHP ne renvoie pas du JSON valide. Vérifie la console.");
+            }
+
+        })
+
+        .then(data => {
+
+            console.log("Réponse PHP :", data);
+
+            if (data.success) {
+
+    // METTRE A JOUR LE SOLDE CLIENT
+    document.getElementById("txtSoldeClient").value =
+        data.nouveau_solde;
+
+    // Actualiser la liste des clients du modal
+    actualiserListeClientsEngagementVente();
+
+    // VIDER LES INPUTS BAMAKO ET DUBAI
+    viderChampsEngagementVente();
+
+    // RECHARGER LE TABLEAU DES OPERATIONS
+    const IdClient = document.getElementById("txtIdClient").value;
+
+    chargerOperationsClientEngagementVente(IdClient); 
+
+    chargerDernierRegiment(IdClient);
+
+  const rgmt = String(data.reglement || "").trim();
+
+if (rgmt !== "" && fenetreFacture) {
+
+    window.open(
+    "../pdf/facture_engagement_vente.php?rgmt=" +
+    encodeURIComponent(rgmt),
+    "_blank"
+);
+
+} else {
+
+    if (fenetreFacture) {
+        fenetreFacture.close();
+    }
+
+    console.error("Numéro de règlement introuvable :", rgmt);
+}
+
+} else {
+
+    alert(data.message);
+
+}
+
+        })
+
+        .catch(error => {
+            console.error("Erreur :", error);
+            alert("Une erreur est survenue lors de la validation.");
+        });
+
+    });
+
+});
+
+
+//-------------VALIDATION ENGAGEMENT ACHAT-------------------//
+document.addEventListener("DOMContentLoaded", function () {
+
+    const btnValider = document.getElementById("btn_valider_engagement");
+
+    if (!btnValider) {
+        console.error("Bouton VALIDER introuvable !");
+        return;
+    }
+
+    btnValider.addEventListener("click", function () {
+
+        console.log("Clic sur VALIDER détecté.");
+
+        const IdClient = document.getElementById("txtIdClient").value;
+        const idOperation = document.getElementById("id_operation").value;
+
+        // VERIFICATION DU CLIENT
+        if (!IdClient) {
+            alert("Veuillez sélectionner un client.");
+            return;
+        }
+
+        // VERIFICATION DE L'OPERATION
+        if (!idOperation) {
+            alert("Veuillez sélectionner une opération dans le tableau.");
+            return;
+        }
+
+        // RECUPERATION DES 12 VALEURS
+        const donnees = new URLSearchParams();
+
+        donnees.append("txtIdClient", IdClient);
+        donnees.append("id_operation", idOperation);
+
+        // INFORMATIONS COMPLEMENTAIRES
+        donnees.append("txtUser", document.getElementById("txtUser").value);
+        donnees.append("txt_numero_compte", document.getElementById("numero_compte").value);
+        donnees.append("txt_nom_client", document.getElementById("nom_client").value);
+        donnees.append("txt_rep_client", document.getElementById("rep_client").value);
+        donnees.append("txt_rgmt", document.getElementById("rgmt_engagement").value);
+        donnees.append("txt_date", document.getElementById("date").value);
+        donnees.append("txt_prix_unitaire", document.getElementById("txt_prix_unitaire").value);
+
+        // BAMAKO
+        donnees.append("base_bamako", document.getElementById("base_bamako").value);
+        donnees.append("poids_air_bamako", document.getElementById("poids_air_bamako").value);
+        donnees.append("poids_eau_bamako", document.getElementById("poids_eau_bamako").value);
+        donnees.append("densite_bamako", document.getElementById("densite_bamako").value);
+        donnees.append("carat_bamako", document.getElementById("carat_bamako").value);
+        donnees.append("montant_bamako", document.getElementById("montant_bamako").value);
+
+        // DUBAI
+        donnees.append("base_dubai", document.getElementById("base_dubai").value);
+        donnees.append("poids_air_dubai", document.getElementById("poids_air_dubai").value);
+        donnees.append("poids_eau_dubai", document.getElementById("poids_eau_dubai").value);
+        donnees.append("densite_dubai", document.getElementById("densite_dubai").value);
+        donnees.append("carat_dubai", document.getElementById("carat_dubai").value);
+        donnees.append("montant_dubai", document.getElementById("montant_dubai").value);
+
+        // DIFFERENCE
+        donnees.append(
+            "difference_montant",
+            document.getElementById("difference_montant").value
+        );
+
+        // CONTROLE CONSOLE
+        console.log("ID client envoyé :", IdClient);
+        console.log("ID opération envoyé :", idOperation);
+        console.log("Données envoyées :", donnees.toString());
+
+        // OUVRIR UN NOUVEL ONGLET EN ATTENDANT LA VALIDATION
+        const fenetreFacture = window.open("about:blank", "_blank");
+
+
+
+        // ENVOI AU PHP
+        fetch("../functions/valider_solde_engagement.php", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: donnees.toString()
+        })
+
+        .then(async response => {
+
+            const texte = await response.text();
+
+            console.log("Réponse brute du PHP :", texte);
+
+            try {
+                return JSON.parse(texte);
+            } catch (e) {
+                throw new Error("Le PHP ne renvoie pas du JSON valide. Vérifie la console.");
+            }
+
+        })
+
+        .then(data => {
+
+            console.log("Réponse PHP :", data);
+
+            if (data.success) {
+
+    // METTRE A JOUR LE SOLDE CLIENT
+    document.getElementById("txtSoldeClient").value =
+        data.nouveau_solde;
+
+    // Actualiser la liste des clients du modal
+    actualiserListeClientsEngagement();
+
+    // VIDER LES INPUTS BAMAKO ET DUBAI
+    viderChampsEngagement();
+
+    // RECHARGER LE TABLEAU DES OPERATIONS
+    const IdClient = document.getElementById("txtIdClient").value;
+
+    chargerOperationsClientEngagementAchat(IdClient); 
+
+    chargerDernierRegiment(IdClient);
+
+  const rgmt = String(data.reglement || "").trim();
+
+if (rgmt !== "" && fenetreFacture) {
+
+    window.open(
+    "../pdf/facture_engagement_achat.php?rgmt=" +
+    encodeURIComponent(rgmt),
+    "_blank"
+);
+
+} else {
+
+    if (fenetreFacture) {
+        fenetreFacture.close();
+    }
+
+    console.error("Numéro de règlement introuvable :", rgmt);
+}
+
+} else {
+
+    alert(data.message);
+
+}
+
+        })
+
+        .catch(error => {
+            console.error("Erreur :", error);
+            alert("Une erreur est survenue lors de la validation.");
+        });
+
+    });
+
+});
+
+
+
+//---------------ACTUALISE LA LISTE CLIENT ENGAGEMENT-------------------//
+function actualiserListeClientsEngagement() {
+
+    console.log("Actualisation de la liste des clients...");
+
+    fetch("../functions/charger_clients_engagement.php")
+
+    .then(async response => {
+
+        const texte = await response.text();
+
+        console.log("Réponse PHP clients :", texte);
+
+        if (!response.ok) {
+            throw new Error("Erreur HTTP : " + response.status);
+        }
+
+        return JSON.parse(texte);
+    })
+
+    .then(data => {
+
+        console.log("Clients reçus :", data);
+
+        if (!data.success) {
+            console.error("Impossible de charger les clients.");
+            return;
+        }
+
+        const table = document.getElementById("tableClient");
+
+        table.innerHTML = `
+            <tr>
+                <th>Numero</th>
+                <th>Prenom</th>
+                <th>Nom</th>
+                <th>Telephone</th>
+                <th>Solde</th>
+            </tr>
+        `;
+
+        data.clients.forEach(client => {
+
+            const ligne = document.createElement("tr");
+
+            ligne.className = "select_client";
+
+            ligne.innerHTML = `
+                <td>${client.Numero ?? ""}</td>
+                <td>${client.Prenom ?? ""}</td>
+                <td>${client.Nom ?? ""}</td>
+                <td>${client.Telephone ?? ""}</td>
+                <td>${Number(client.Solde ?? 0).toLocaleString("fr-FR")}</td>
+            `;
+
+            ligne.onclick = function () {
+
+                const nomComplet =
+                    `${client.Prenom} ${client.Nom} ${client.Telephone}`;
+
+                selectionnerClientGoldEngagement(
+                    nomComplet,
+                    nomComplet,
+                    client.Numero,
+                    client.Id,
+                    client.Solde
+                );
+            };
+
+            table.appendChild(ligne);
+        });
+
+        // Vérifier si le client actuellement sélectionné possède encore des opérations
+            const idClientActuel = document.getElementById("txtIdClient")?.value;
+
+            if (
+                idClientActuel &&
+                !data.clients.some(client => String(client.Id) === String(idClientActuel))
+            ) {
+                viderInformationsClientEngagement();
+            }
+
+    })
+
+    .catch(error => {
+        console.error("Erreur actualisation clients :", error);
+    });
+}
+
+
+//---------------ACTUALISE LA LISTE CLIENT ENGAGEMENT VENTE-------------------//
+function actualiserListeClientsEngagementVente() {
+
+    console.log("Actualisation de la liste des clients...");
+
+    fetch("../functions/charger_clients_engagement_vente.php")
+
+    .then(async response => {
+
+        const texte = await response.text();
+
+        console.log("Réponse PHP clients :", texte);
+
+        if (!response.ok) {
+            throw new Error("Erreur HTTP : " + response.status);
+        }
+
+        return JSON.parse(texte);
+    })
+
+    .then(data => {
+
+        console.log("Clients reçus :", data);
+
+        if (!data.success) {
+            console.error("Impossible de charger les clients.");
+            return;
+        }
+
+        const table = document.getElementById("tableClient");
+
+        table.innerHTML = `
+            <tr>
+                <th>Numero</th>
+                <th>Prenom</th>
+                <th>Nom</th>
+                <th>Telephone</th>
+                <th>Solde</th>
+            </tr>
+        `;
+
+        data.clients.forEach(client => {
+
+            const ligne = document.createElement("tr");
+
+            ligne.className = "select_client";
+
+            ligne.innerHTML = `
+                <td>${client.Numero ?? ""}</td>
+                <td>${client.Prenom ?? ""}</td>
+                <td>${client.Nom ?? ""}</td>
+                <td>${client.Telephone ?? ""}</td>
+                <td>${Number(client.Solde ?? 0).toLocaleString("fr-FR")}</td>
+            `;
+
+            ligne.onclick = function () {
+
+                const nomComplet =
+                    `${client.Prenom} ${client.Nom} ${client.Telephone}`;
+
+                selectionnerClientGoldEngagementVente(
+                    nomComplet,
+                    nomComplet,
+                    client.Numero,
+                    client.Id,
+                    client.Solde
+                );
+            };
+
+            table.appendChild(ligne);
+        });
+
+        // Vérifier si le client actuellement sélectionné possède encore des opérations
+            const idClientActuel = document.getElementById("txtIdClient")?.value;
+
+            if (
+                idClientActuel &&
+                !data.clients.some(client => String(client.Id) === String(idClientActuel))
+            ) {
+                viderInformationsClientEngagementVente();
+            }
+
+    })
+
+    .catch(error => {
+        console.error("Erreur actualisation clients :", error);
+    });
+}
+
+/*-----------VIDE L'ENGAGEMENT-----------*/
+function viderChampsEngagement() {
+
+    const champs = [
+        "base_bamako",
+        "poids_air_bamako",
+        "poids_eau_bamako",
+        "densite_bamako",
+        "carat_bamako",
+        "montant_bamako",
+
+        "base_dubai",
+        "poids_air_dubai",
+        "poids_eau_dubai",
+        "densite_dubai",
+        "carat_dubai",
+        "montant_dubai",
+
+        "difference_montant"
+    ];
+
+    champs.forEach(id => {
+        const champ = document.getElementById(id);
+
+        if (champ) {
+            champ.value = "";
+        }
+    });
+
+    const idOperation = document.getElementById("id_operation");
+
+    if (idOperation) {
+        idOperation.value = "";
+    }
+}
+
+
+/*-----------VIDE L'ENGAGEMENT VENTE-----------*/
+function viderChampsEngagementVente() {
+
+    const champs = [
+        "base_bamako",
+        "poids_air_bamako",
+        "poids_eau_bamako",
+        "densite_bamako",
+        "carat_bamako",
+        "montant_bamako",
+
+        "base_dubai",
+        "poids_air_dubai",
+        "poids_eau_dubai",
+        "densite_dubai",
+        "carat_dubai",
+        "montant_dubai",
+
+        "difference_montant"
+    ];
+
+    champs.forEach(id => {
+        const champ = document.getElementById(id);
+
+        if (champ) {
+            champ.value = "";
+        }
+    });
+
+    const idOperation = document.getElementById("id_operation");
+
+    if (idOperation) {
+        idOperation.value = "";
+    }
+}
+
+//--------VIDE LES INFOS DU CLIENT ENGAGEMENT**********//
+function viderInformationsClientEngagement() {
+
+    const champs = [
+        "txtIdClient",
+        "txt_prix_unitaire",
+        "txtSoldeClient",
+        "numero_compte",
+        "nom_client",
+        "rep_client",
+        "rgmt_engagement"
+    ];
+
+    champs.forEach(id => {
+
+        const champ = document.getElementById(id);
+
+        if (champ) {
+            champ.value = "";
+        }
+
+    });
+
+    // Vider le tableau des opérations
+    const tbody = document.getElementById("tableEngagementAchat");
+
+    if (tbody) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="6">Aucune opération sélectionnée.</td>
+            </tr>
+        `;
+    }
+
+    console.log("Toutes les informations du client ont été effacées.");
+}
+
+
+//--------VIDE LES INFOS DU CLIENT ENGAGEMENT VENTE**********//
+function viderInformationsClientEngagementVente() {
+
+    const champs = [
+        "txtIdClient",
+        "txt_prix_unitaire",
+        "txtSoldeClient",
+        "numero_compte",
+        "nom_client",
+        "rep_client",
+        "rgmt_engagement"
+    ];
+
+    champs.forEach(id => {
+
+        const champ = document.getElementById(id);
+
+        if (champ) {
+            champ.value = "";
+        }
+
+    });
+
+    // Vider le tableau des opérations
+    const tbody = document.getElementById("tableEngagementVente");
+
+    if (tbody) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="6">Aucune opération sélectionnée.</td>
+            </tr>
+        `;
+    }
+
+    console.log("Toutes les informations du client ont été effacées.");
+}
+
+
+/*---------SITUATION COMPTE---------------*/
+
 function chargerTableCompte() {
 
+
+    console.log("chargerTableCompte() exécutée");
+
     let typeSolde = document.getElementById("type_solde_compte").value;
+
+    console.log("Type de solde :", typeSolde);
+ 
 
     fetch("../functions/afficher_table_situation_compte.php?type_solde=" + encodeURIComponent(typeSolde))
         .then(response => {

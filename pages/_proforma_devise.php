@@ -192,7 +192,7 @@ if (isset($_POST['btn_voir_facture'])) {
                             <div class="input_field_groupe1">
                                 <div class="lbl-fiel">
                                     <label class="lbl">Rgmt:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</label>
-                                    <input type="text" class="rgmtDevise" name="txtRegiment" id="txtRegiment"  value="<?php echo sprintf("%04d", $Regiment); ?>" readonly>
+                                    <input type="text" class="rgmtDevise" name="txtRegiment" id="txtRegiment" value="<?= htmlspecialchars($_GET['txtRegiment'] ?? '', ENT_QUOTES, 'UTF-8') ?>" readonly>
                                 </div>
                                 <div class="lbl-fiel">
                                     <label class="lbl">Date:&nbsp;&nbsp;&nbsp;</label>

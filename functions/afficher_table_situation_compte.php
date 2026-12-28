@@ -1,9 +1,25 @@
 <?php
 
-include("functions.php");
+
+require_once __DIR__ . "/functions.php";
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+header('Content-Type: application/json; charset=utf-8');
 
 $typeSolde = $_GET['type_solde'] ?? 'Tous';
 $company_id = (int)($_SESSION['company_id'] ?? 0);
+
+if ($company_id <= 0) {
+    echo json_encode([
+        'html' => '',
+        'total' => 0,
+        'error' => 'Identifiant entreprise absent : ' . $company_id
+    ]);
+    exit;
+}
 
 if ($typeSolde === 'Plus') {
 

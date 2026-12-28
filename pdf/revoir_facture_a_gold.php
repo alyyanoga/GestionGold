@@ -361,7 +361,7 @@ $pdf->Cell(15, 6, "Heure :", 0, 0);
 $pdf->Cell(25, 6, txt($heure), 0, 1);
 
 // Numéro de facture
-$pdf->SetX(10);
+
 
 $pdf->Cell(
     40,
@@ -372,7 +372,7 @@ $pdf->Cell(
 );
 
 $pdf->Cell(
-    50,
+    40,
     6,
     txt($info['Rgmt'] ?? ''),
     0,
@@ -573,13 +573,16 @@ if ($nbLignes > 0) {
 
     $stmtBareme = mysqli_prepare($conn, $sqlBareme);
 
-    if ($stmtBareme) {
+     if ($stmtBareme) {
 
-        mysqli_stmt_bind_param(
-            $stmtBareme,
-            "d",
-            $moyenneDensite
-        );
+    // Arrondir la densité moyenne à 2 décimales
+    $moyenneDensite = round($moyenneDensite, 2);
+
+    mysqli_stmt_bind_param(
+        $stmtBareme,
+        "d",
+        $moyenneDensite
+    );
 
         mysqli_stmt_execute($stmtBareme);
 
@@ -621,7 +624,7 @@ $pdf->Cell(
 $pdf->Cell(
     20,
     8,
-    formatSansArrondi($moyenneDensite, 4),
+    formatSansArrondi($moyenneDensite, 2),
     1,
     0,
     'R'

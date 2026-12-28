@@ -73,13 +73,7 @@ $donnees = mysqli_fetch_assoc($result);
 
 mysqli_stmt_close($stmt_verif);
 
-if ((int)($donnees['total'] ?? 0) <= 0) {
-    echo json_encode([
-        'success' => false,
-        'message' => 'Aucune transaction trouvée pour ce règlement.'
-    ]);
-    exit;
-}
+
 
 // Modifier le mouvement de toutes les transactions du règlement
 $sql = "UPDATE temptransactionor

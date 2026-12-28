@@ -19,7 +19,7 @@ if ($company_id <= 0) {
 }
 
 // =====================================================
-// 3. RECUPERATION DES BROUILLONS DE VENTE
+// 3. RECUPERATION DES BROUILLONS DE L'ENTREPRISE
 // =====================================================
 
 $sql = "SELECT *
@@ -70,8 +70,12 @@ while ($row = mysqli_fetch_assoc($result)) {
         $row['Montants'] ?? '',
         $row['Mouvements'] ?? '',
         $row['Rgmt'] ?? '',
+        $row['PoidsEau'] ?? '',
+        $row['Densite'] ?? '',
+        $row['Carat'] ?? '',
         $row['Agents'] ?? '',
         $row['idClient'] ?? ''
+        
     ];
 
     $argumentsJS = implode(',', array_map(
@@ -89,7 +93,7 @@ while ($row = mysqli_fetch_assoc($result)) {
 
     echo "
     <tr class='select_client'
-        onclick=\"selectionnerBrouillonVente($argumentsJS)\">
+        onclick=\"selectionnerBrouillon($argumentsJS)\">
 
         <td>" . h($row['Id']) . "</td>
 
@@ -110,8 +114,12 @@ while ($row = mysqli_fetch_assoc($result)) {
         <td>" . h($row['Mouvements']) . "</td>
 
         <td>" . h($row['Rgmt']) . "</td>
+        <td>" . number_format((float)$row['PoidsEau'], 2, ',', ' ') . "</td>
+         <td>" . number_format((float)$row['Densite'], 4, ',', ' ') . "</td>
+          <td>" . number_format((float)$row['Carat'], 2, ',', ' ') . "</td>
 
         <td>" . h($row['Agents']) . "</td>
+       
 
     </tr>";
 }

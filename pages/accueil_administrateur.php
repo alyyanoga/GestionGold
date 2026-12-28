@@ -761,6 +761,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                              VALUES (?, ?, ?)"
                         );
 
+                          $stmt = mysqli_prepare(
+                            $conn,
+                            "INSERT INTO caisse (Caisse, Solde, company_id)
+                             VALUES (?, ?, ?)"
+                        );
+
                         if (!$stmt) {
                             throw new Exception('Préparation de création caisse impossible.');
                         }
@@ -784,6 +790,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                         mysqli_stmt_close($stmt);
 
+                        //CREATION DU CLIENT DIRECT 
+                        $sql = "INSERT INTO clients
+                        (Numero, Prenom, Nom, Adresse, Telephone, Solde, company_id)
+                        VALUES
+                        ('411000', 'CLIENT', 'DIRECT', '', '', 0, $new_company_id)";
+
+                        if (!mysqli_query($conn, $sql)) {
+                            die("Erreur création client : " . mysqli_error($conn));
+                        }
 
                         // Téléchargement des images
 

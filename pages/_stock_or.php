@@ -292,7 +292,7 @@ if ($resultPrixMoyenVente && $row = mysqli_fetch_assoc($resultPrixMoyenVente)) {
                                 </td>
 
                                 <td>
-                                    <?= number_format((float)($row['Montant'] ?? 0), 0, ',', ' ') ?>
+                                    <?= number_format((float)($row['Montant_retrait'] ?? 0), 0, ',', ' ') ?>
                                 </td>
                             </tr>
 

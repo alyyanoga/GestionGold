@@ -331,21 +331,21 @@ $pdf->Cell(15,6,"Heure :",0,0);
 $pdf->Cell(10,6,$heure,0,0);
 $pdf->SetX(10);
 $pdf->Cell(45,6,txt("Facture-".$info['Mouvement']." N°"),0,0);
-$pdf->Cell(50,6,$info['Rgmt'],0,0);
+$pdf->Cell(40,6,$info['Rgmt'],0,0);
 $pdf->Ln(8);
 $pdf->SetX(110);
 $pdf->Ln(2);
 $pdf->SetX(10);
-$pdf->Cell(40,6,"Nom Client :",0,0);
+$pdf->Cell(45,6,"Nom Client :",0,0);
 $pdf->Cell(80,6,$info['NomClient'],0,2);
 $pdf->Ln(2);
 $pdf->SetX(10);
-$pdf->Cell(40,6,"Nom Rep. Client :",0,0);
+$pdf->Cell(45,6,"Nom Rep. Client :",0,0);
 $pdf->Cell(80,6,$info['NomRepClient'],0,1);
 $pdf->Ln(2);
 $pdf->SetX(10);
-$pdf->Cell(15,6,txt("Agent :"),0,0);
-$pdf->SetX(50);
+$pdf->Cell(45,6,txt("Agent :"),0,0);
+$pdf->SetX(55);
 $pdf->Cell(80,6,$info['NomUser'],0,2);
 
 $pdf->Ln(4);
@@ -408,6 +408,8 @@ if ($nbLignes > 0) {
     $SommePoidsAir  = $totalPoidsAir;
     $SommePoidsEau  = $totalPoidsEau;
     $moyenneDensite = $totalPoidsAir / $totalPoidsEau;
+
+     $moyenneDensite = round($moyenneDensite, 2);
    // $moyenneCarat   = $totalCarat / $nbLignes;
     $sommeMontant   = $totalMontant;
 
@@ -419,6 +421,8 @@ LIMIT 1
 ";
 
 $result = mysqli_query($conn, $sql);
+
+
 
 if ($row = mysqli_fetch_assoc($result)) {
     $moyenneCarat = $row['Carat'];
@@ -435,7 +439,7 @@ $pdf->Cell(20,8,formatSansArrondi($SommePoidsEau,2),1,0,'L');
 $pdf->Cell(20,8,formatSansArrondi($moyenneDensite,2),1,0,'L');
 $pdf->Cell(20,8,formatSansArrondi($moyenneCarat,2),1,0,'L');
 $pdf->Cell(25,8,'-',0,0,'C');
-$pdf->Cell(40,8,formatSansArrondi($sommeMontant,2),1,1,'L');
+$pdf->Cell(40,8,formatSansArrondi($sommeMontant,0),1,1,'L');
 
 $pdf->Ln(5);
 

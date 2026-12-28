@@ -21,11 +21,7 @@ if ($company_id <= 0) {
 $message = "";
 $heure = date('H:i:s');
 
-// ======================================================
-// 2. NUMERO DE REGIMENT
-// ======================================================
 
-$Regiment = dernier_numero_regiment($conn, $company_id);
 
 // ======================================================
 // 3. CHARGEMENT DES CLIENTS DE L'ENTREPRISE
@@ -152,120 +148,133 @@ if (isset($_POST['btn_ajouter_virement'])) {
             throw new Exception("Numéro de régiment invalide.");
         }
 
-        // --------------------------------------------------
-        // C. VERIFICATION DU DEBITEUR
-        // On récupère ses vraies informations en base
-        // --------------------------------------------------
+       // --------------------------------------------------
+// C. VERROUILLAGE DES DEUX CLIENTS
+// Toujours verrouiller dans l'ordre croissant des ID
+// --------------------------------------------------
 
-        $sqlDebiteur = "SELECT *
-                        FROM clients
-                        WHERE Id = ?
-                        AND company_id = ?
-                        LIMIT 1";
+$idsClients = [$IdDebiteur, $IdCrediteur];
+sort($idsClients, SORT_NUMERIC);
 
-        $stmtDebiteur = mysqli_prepare($conn, $sqlDebiteur);
+$clientsVerrouilles = [];
 
-        mysqli_stmt_bind_param(
-            $stmtDebiteur,
-            "ii",
-            $IdDebiteur,
-            $company_id
+$sqlVerrou = "SELECT *
+              FROM clients
+              WHERE Id = ?
+              AND company_id = ?
+              FOR UPDATE";
+
+$stmtVerrou = mysqli_prepare($conn, $sqlVerrou);
+
+foreach ($idsClients as $idClient) {
+
+    mysqli_stmt_bind_param(
+        $stmtVerrou,
+        "ii",
+        $idClient,
+        $company_id
+    );
+
+    mysqli_stmt_execute($stmtVerrou);
+
+    $resultVerrou = mysqli_stmt_get_result($stmtVerrou);
+
+    $client = mysqli_fetch_assoc($resultVerrou);
+
+    if (!$client) {
+        throw new Exception(
+            "Un des clients n'existe pas dans votre entreprise."
         );
+    }
 
-        mysqli_stmt_execute($stmtDebiteur);
+    $clientsVerrouilles[$idClient] = $client;
+}
 
-        $resultDebiteur = mysqli_stmt_get_result($stmtDebiteur);
+mysqli_stmt_close($stmtVerrou);
 
-        $DebiteurData = mysqli_fetch_assoc($resultDebiteur);
 
-        if (!$DebiteurData) {
-            throw new Exception(
-                "Le débiteur n'existe pas dans votre entreprise."
-            );
-        }
+// --------------------------------------------------
+// D. RECUPERATION DES INFORMATIONS DES CLIENTS
+// --------------------------------------------------
 
-        // --------------------------------------------------
-        // D. VERIFICATION DU CREDITEUR
-        // --------------------------------------------------
+$DebiteurData = $clientsVerrouilles[$IdDebiteur];
+$CrediteurData = $clientsVerrouilles[$IdCrediteur];
 
-        $sqlCrediteur = "SELECT *
-                         FROM clients
-                         WHERE Id = ?
-                         AND company_id = ?
-                         LIMIT 1";
+$CompteDebiteur = $DebiteurData['Numero'];
 
-        $stmtCrediteur = mysqli_prepare($conn, $sqlCrediteur);
+$Debiteur = trim(
+    $DebiteurData['Prenom'] . ' ' .
+    $DebiteurData['Nom'] . ' ' .
+    $DebiteurData['Telephone']
+);
 
-        mysqli_stmt_bind_param(
-            $stmtCrediteur,
-            "ii",
-            $IdCrediteur,
-            $company_id
-        );
+$AncienSoldeDebiteur = (int) $DebiteurData['Solde'];
 
-        mysqli_stmt_execute($stmtCrediteur);
+$CompteCrediteur = $CrediteurData['Numero'];
 
-        $resultCrediteur = mysqli_stmt_get_result($stmtCrediteur);
+$Crediteur = trim(
+    $CrediteurData['Prenom'] . ' ' .
+    $CrediteurData['Nom'] . ' ' .
+    $CrediteurData['Telephone']
+);
 
-        $CrediteurData = mysqli_fetch_assoc($resultCrediteur);
+$AncienSoldeCrediteur = (int) $CrediteurData['Solde'];
 
-        if (!$CrediteurData) {
-            throw new Exception(
-                "Le créditeur n'existe pas dans votre entreprise."
-            );
-        }
 
-        // --------------------------------------------------
-        // E. RECUPERATION DES INFORMATIONS REELLES
-        // --------------------------------------------------
+// --------------------------------------------------
+// F. CALCUL DES NOUVEAUX SOLDES
+// --------------------------------------------------
 
-        $CompteDebiteur = $DebiteurData['Numero'];
+$NouveauSoldeDebiteur =
+    $AncienSoldeDebiteur - $Montant;
 
-        $Debiteur = trim(
-            $DebiteurData['Prenom'] . ' ' .
-            $DebiteurData['Nom'] . ' ' .
-            $DebiteurData['Telephone']
-        );
+$NouveauSoldeCrediteur =
+    $AncienSoldeCrediteur + $Montant;
 
-        $AncienSoldeDebiteur = (int) $DebiteurData['Solde'];
 
-        $CompteCrediteur = $CrediteurData['Numero'];
+// --------------------------------------------------
+// G. MISE A JOUR DES SOLDES
+// Mise à jour directe sur la même connexion SQL
+// --------------------------------------------------
 
-        $Crediteur = trim(
-            $CrediteurData['Prenom'] . ' ' .
-            $CrediteurData['Nom'] . ' ' .
-            $CrediteurData['Telephone']
-        );
+$sqlUpdate = "UPDATE clients
+              SET Solde = ?
+              WHERE Id = ?
+              AND company_id = ?";
 
-        $AncienSoldeCrediteur = (int) $CrediteurData['Solde'];
+$stmtUpdate = mysqli_prepare($conn, $sqlUpdate);
 
-      
+// Mise à jour du débiteur
+mysqli_stmt_bind_param(
+    $stmtUpdate,
+    "iii",
+    $NouveauSoldeDebiteur,
+    $IdDebiteur,
+    $company_id
+);
 
-        // --------------------------------------------------
-        // G. CALCUL DES NOUVEAUX SOLDES
-        // --------------------------------------------------
+mysqli_stmt_execute($stmtUpdate);
 
-        $NouveauSoldeDebiteur =
-            $AncienSoldeDebiteur - $Montant;
+if (mysqli_stmt_affected_rows($stmtUpdate) < 0) {
+    throw new Exception("Erreur lors de la mise à jour du débiteur.");
+}
 
-        $NouveauSoldeCrediteur =
-            $AncienSoldeCrediteur + $Montant;
+// Mise à jour du créditeur
+mysqli_stmt_bind_param(
+    $stmtUpdate,
+    "iii",
+    $NouveauSoldeCrediteur,
+    $IdCrediteur,
+    $company_id
+);
 
-        // --------------------------------------------------
-        // H. MISE A JOUR DES SOLDES
-        // Les fonctions filtrent déjà par company_id
-        // --------------------------------------------------
+mysqli_stmt_execute($stmtUpdate);
 
-        modifier_solde_client(
-            $IdDebiteur,
-            $NouveauSoldeDebiteur
-        );
+if (mysqli_stmt_affected_rows($stmtUpdate) < 0) {
+    throw new Exception("Erreur lors de la mise à jour du créditeur.");
+}
 
-        modifier_solde_client(
-            $IdCrediteur,
-            $NouveauSoldeCrediteur
-        );
-
+mysqli_stmt_close($stmtUpdate);
         // --------------------------------------------------
         // I. HISTORIQUE DU RETRAIT DU DEBITEUR
         // --------------------------------------------------
@@ -332,11 +341,7 @@ if (isset($_POST['btn_ajouter_virement'])) {
             $Regiment
         );
 
-        // --------------------------------------------------
-        // L. ENREGISTREMENT DU REGIMENT
-        // --------------------------------------------------
-
-        ajout_regiments($Regiment, $company_id);
+       
 
         // --------------------------------------------------
         // M. VALIDATION DE TOUTES LES OPERATIONS
@@ -395,9 +400,8 @@ include "../includes/nav_gestion_clients.php";
                         class="rgmt"
                         name="txtRegiment"
                         id="txtRegiment"
-                        value="<?php echo sprintf("%04d", $Regiment); ?>"
-                        readonly
-                    >
+                         value="<?= htmlspecialchars($_GET['txtRegiment'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                        readonly>
 
                 </span>
 
@@ -568,15 +572,19 @@ include "../includes/nav_gestion_clients.php";
                     <?php while ($row = mysqli_fetch_assoc($result2)) { ?>
 
                         <tr>
+                    <td style="text-align: left;">
+                        <?php
+                        $dateBrute = trim($row['Date'] ?? '');
 
-                            <td style="text-align: left;">
-                                <?php
-                                echo date(
-                                    'd/m/Y',
-                                    strtotime($row['Date'])
-                                );
-                                ?>
-                            </td>
+                        $date = DateTime::createFromFormat('!d/m/Y', $dateBrute);
+
+                        if ($date !== false) {
+                            echo $date->format('d/m/Y');
+                        } else {
+                            echo htmlspecialchars($dateBrute);
+                        }
+                        ?>
+                    </td>
 
                             <td style="text-align: left;">
                                 <?php
