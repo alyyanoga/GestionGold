@@ -640,7 +640,7 @@ $pdf->Cell(
 $pdf->Cell(
     49,
     8,
-    formatSansArrondi($sommeMontant, 2),
+    formatSansArrondi($sommeMontant, 0),
     1,
     1,
     'L'
