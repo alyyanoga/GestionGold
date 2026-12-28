@@ -156,7 +156,7 @@ $pdf->SetMargins(10, 10, 10);
 // Logo gauche
 if ($logo1) {
 
-    $pdf->Image($logo1, 5, 5, 22, 22);
+    $pdf->Image($logo1, 5, 5, 20, 20);
 
 } else {
 

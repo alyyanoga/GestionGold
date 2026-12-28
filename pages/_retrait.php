@@ -133,7 +133,6 @@ if (isset($_POST['btn_valider_retrait'])) {
     if (
         $Id_client <= 0 ||
         $Regiment <= 0 ||
-        $Montant_retrait <= 0 ||
         $R_client === '' ||
         $Utilisateur === ''
     ) {

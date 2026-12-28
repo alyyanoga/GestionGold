@@ -38,7 +38,7 @@ if (isset($_POST['btn_connexion'])) {
                 exit;
             }
             if ($user && ($user['entreprise_statut'] ?? null) !== 'actif') {
-                $message = 'Cette entreprise est suspendue. Contactez l’administrateur de Gesco Gold.';
+                $message = 'Cette entreprise est suspendue. Contactez l’administrateur de Gesco Gold. Tel : 75 15 70 15 // 66 55 26 72';
             } else {
                 $message = 'Identifiant ou mot de passe incorrect.';
             }
@@ -148,7 +148,7 @@ if (isset($_POST['btn_connexion'])) {
                 ($user['entreprise_statut'] ?? null) !== 'actif'
             ) {
 
-                $message = 'Cette entreprise est suspendue. Contactez l’administrateur de Gesco Gold.';
+                $message = 'Cette entreprise est suspendue. Contactez l’administrateur de Gesco Gold. Tel : 75 15 70 15 // 66 55 26 72';
 
             } else {
 

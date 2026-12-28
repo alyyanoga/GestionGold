@@ -419,6 +419,164 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 
         // --------------------------------------------------
+// C. MODIFICATION DE LA DATE DE FIN D'ABONNEMENT
+// --------------------------------------------------
+
+} elseif ($action === 'modifier_abonnement') {
+
+    $company_id = (int)($_POST['company_id'] ?? 0);
+    $date_fin = trim($_POST['date_fin'] ?? '');
+
+    // Vérification de la date
+    $date_valide = false;
+
+    if ($date_fin !== '') {
+
+        $date_obj = DateTime::createFromFormat('!Y-m-d', $date_fin);
+
+        $date_valide = $date_obj &&
+            $date_obj->format('Y-m-d') === $date_fin;
+    }
+
+    if ($company_id <= 0) {
+
+        $message = 'Entreprise invalide.';
+        $message_type = 'danger';
+
+    } elseif ($date_fin !== '' && !$date_valide) {
+
+        $message = 'Date de fin invalide.';
+        $message_type = 'danger';
+
+    } else {
+
+        // Rechercher le dernier abonnement de l'entreprise
+        $stmt = mysqli_prepare(
+            $conn,
+            "SELECT id
+             FROM abonnements
+             WHERE company_id = ?
+             ORDER BY id DESC
+             LIMIT 1"
+        );
+
+        if (!$stmt) {
+
+            $message = 'Erreur de vérification de l’abonnement.';
+            $message_type = 'danger';
+
+        } else {
+
+            mysqli_stmt_bind_param($stmt, 'i', $company_id);
+            mysqli_stmt_execute($stmt);
+
+            $res = mysqli_stmt_get_result($stmt);
+
+            $abonnement = $res
+                ? mysqli_fetch_assoc($res)
+                : null;
+
+            mysqli_stmt_close($stmt);
+
+            if (!$abonnement) {
+
+                $message = 'Aucun abonnement trouvé pour cette entreprise.';
+                $message_type = 'warning';
+
+            } else {
+
+                $abonnement_id = (int)$abonnement['id'];
+
+                // Déterminer le statut selon la date
+                $nouveau_statut = (
+                    $date_fin === '' ||
+                    $date_fin >= date('Y-m-d')
+                ) ? 'actif' : 'suspendu';
+
+                // Une date vide correspond à NULL
+                $fin_sql = ($date_fin === '')
+                    ? null
+                    : $date_fin;
+
+                // Modifier l'abonnement
+                $stmt = mysqli_prepare(
+                    $conn,
+                    "UPDATE abonnements
+                     SET date_fin = ?, statut = ?
+                     WHERE id = ?
+                     AND company_id = ?"
+                );
+
+                if (!$stmt) {
+
+                    $message = 'Impossible de préparer la modification.';
+                    $message_type = 'danger';
+
+                } else {
+
+                    mysqli_stmt_bind_param(
+                        $stmt,
+                        'ssii',
+                        $fin_sql,
+                        $nouveau_statut,
+                        $abonnement_id,
+                        $company_id
+                    );
+
+                    if (mysqli_stmt_execute($stmt)) {
+
+                        mysqli_stmt_close($stmt);
+
+                        // Synchroniser le statut de l'entreprise
+                        $stmt = mysqli_prepare(
+                            $conn,
+                            "UPDATE entreprises
+                             SET statut = ?
+                             WHERE id = ?"
+                        );
+
+                        if ($stmt) {
+
+                            mysqli_stmt_bind_param(
+                                $stmt,
+                                'si',
+                                $nouveau_statut,
+                                $company_id
+                            );
+
+                            if (mysqli_stmt_execute($stmt)) {
+
+                                $message = 'Abonnement modifié avec succès.';
+                                $message_type = 'success';
+
+                            } else {
+
+                                $message = 'Date modifiée, mais erreur de synchronisation du statut.';
+                                $message_type = 'danger';
+                            }
+
+                            mysqli_stmt_close($stmt);
+
+                        } else {
+
+                            $message = 'Date modifiée, mais synchronisation du statut impossible.';
+                            $message_type = 'danger';
+                        }
+
+                    } else {
+
+                        $message = 'Erreur lors de la modification de l’abonnement.';
+                        $message_type = 'danger';
+
+                        mysqli_stmt_close($stmt);
+                    }
+                }
+            }
+        }
+    }
+
+
+        // --------------------------------------------------
         // C. SUPPRESSION DEFINITIVE D'UNE ENTREPRISE
         // --------------------------------------------------
 
@@ -1021,11 +1179,15 @@ $nb_suspendues = 0;
 
 foreach ($entreprises as $e) {
 
+
+
     if ($e['statut'] === 'actif') {
         $nb_actives++;
     } else {
         $nb_suspendues++;
     }
+
+    
 }
 
 
@@ -1953,6 +2115,18 @@ require_once __DIR__ . '/../includes/header.php';
                                         <?php endif; ?>
 
                                     </form>
+                                    <!-- MODIFIER LA DATE D'ABONNEMENT -->
+
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm btn-outline-warning"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#modalAbonnement<?= (int)$e['id'] ?>">
+
+                                        <i class="bi bi-calendar-date"></i>
+                                        Date abonnement
+
+                                    </button>
 
                                 </div>
 
@@ -1969,7 +2143,162 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
 
     </div>
+    
+    <!-- ================================================== -->
+<!-- MODALES DE MODIFICATION DES ABONNEMENTS -->
+<!-- ================================================== -->
 
+<?php foreach ($entreprises as $e): ?>
+
+    <div
+        class="modal fade"
+        id="modalAbonnement<?= (int)$e['id'] ?>"
+        tabindex="-1"
+        aria-hidden="true">
+
+        <div class="modal-dialog modal-dialog-centered">
+
+            <div class="modal-content">
+
+                <form method="post">
+
+                    <!-- EN-TÊTE -->
+
+                    <div class="modal-header bg-warning">
+
+                        <h5 class="modal-title">
+
+                            <i class="bi bi-calendar-date"></i>
+                            Modifier l'abonnement
+
+                        </h5>
+
+                        <button
+                            type="button"
+                            class="btn-close"
+                            data-bs-dismiss="modal">
+                        </button>
+
+                    </div>
+
+
+                    <!-- CONTENU -->
+
+                    <div class="modal-body">
+
+                        <!-- Protection CSRF -->
+
+                        <input
+                            type="hidden"
+                            name="csrf_token"
+                            value="<?= htmlspecialchars(
+                                $_SESSION['csrf_saas'],
+                                ENT_QUOTES,
+                                'UTF-8'
+                            ) ?>">
+
+
+                        <!-- Action -->
+
+                        <input
+                            type="hidden"
+                            name="action"
+                            value="modifier_abonnement">
+
+
+                        <!-- Identifiant entreprise -->
+
+                        <input
+                            type="hidden"
+                            name="company_id"
+                            value="<?= (int)$e['id'] ?>">
+
+
+                        <!-- Nom entreprise -->
+
+                        <div class="mb-3">
+
+                            <label class="form-label">
+                                Entreprise
+                            </label>
+
+                            <input
+                                type="text"
+                                class="form-control"
+                                value="<?= htmlspecialchars(
+                                    $e['nom'],
+                                    ENT_QUOTES,
+                                    'UTF-8'
+                                ) ?>"
+                                readonly>
+
+                        </div>
+
+
+                        <!-- Date de fin -->
+
+                        <div class="mb-3">
+
+                            <label class="form-label">
+                                Nouvelle date de fin d'abonnement
+                            </label>
+
+                            <input
+                                type="date"
+                                class="form-control"
+                                name="date_fin"
+                                value="<?= htmlspecialchars(
+                                    $e['date_fin'] ?? '',
+                                    ENT_QUOTES,
+                                    'UTF-8'
+                                ) ?>">
+
+                            <small class="text-muted">
+
+                                Choisissez la nouvelle date dans le calendrier.
+                                Laissez vide pour ne pas définir de date de fin.
+
+                            </small>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- PIED DE FENÊTRE -->
+
+                    <div class="modal-footer">
+
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            data-bs-dismiss="modal">
+
+                            Annuler
+
+                        </button>
+
+
+                        <button
+                            type="submit"
+                            class="btn btn-warning">
+
+                            <i class="bi bi-check-circle"></i>
+                            Enregistrer
+
+                        </button>
+
+                    </div>
+
+                </form>
+
+            </div>
+
+        </div>
+
+    </div>
+
+<?php endforeach; ?>
 
     <!-- ================================================== -->
     <!-- GESTION DES MOTS DE PASSE -->

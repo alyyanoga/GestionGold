@@ -69,6 +69,10 @@ if (!$entreprise) {
 // 4. CHEMIN DES LOGOS
 // ======================================================
 
+// ======================================================
+// 4. CHEMIN DES LOGOS
+// ======================================================
+
 function cheminLogoPDF($logo)
 {
     if (empty($logo)) {
@@ -78,7 +82,7 @@ function cheminLogoPDF($logo)
     $logo = ltrim($logo, '/\\');
     $chemin = __DIR__ . '/../' . $logo;
 
-    return file_exists($chemin) ? $chemin : false;
+    return is_file($chemin) ? $chemin : false;
 }
 
 // ======================================================

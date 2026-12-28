@@ -168,7 +168,6 @@ if ($Utilisateur === '') {
 
     if (
         $Id_client <= 0 ||
-        $Montant_depot <= 0 ||
         $Regiment <= 0 ||
         $R_client === ''
     ) {

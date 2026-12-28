@@ -3330,11 +3330,17 @@ document.addEventListener("DOMContentLoaded", function () {
 
 if (rgmt !== "" && fenetreFacture) {
 
+    fenetreFacture.location.href =
+        "../pdf/facture_engagement_vente.php?rgmt=" +
+        encodeURIComponent(rgmt);
+
+} else if (rgmt !== "") {
+
     window.open(
-    "../pdf/facture_engagement_vente.php?rgmt=" +
-    encodeURIComponent(rgmt),
-    "_blank"
-);
+        "../pdf/facture_engagement_vente.php?rgmt=" +
+        encodeURIComponent(rgmt),
+        "_blank"
+    );
 
 } else {
 
@@ -3489,11 +3495,18 @@ document.addEventListener("DOMContentLoaded", function () {
 
 if (rgmt !== "" && fenetreFacture) {
 
+    fenetreFacture.location.href =
+        "../pdf/facture_engagement_achat.php?rgmt=" +
+        encodeURIComponent(rgmt);
+
+} else if (rgmt !== "") {
+
     window.open(
-    "../pdf/facture_engagement_achat.php?rgmt=" +
-    encodeURIComponent(rgmt),
-    "_blank"
-);
+        "../pdf/facture_engagement_achat.php?rgmt=" +
+        encodeURIComponent(rgmt),
+        "_blank"
+    );
+
 
 } else {
 
